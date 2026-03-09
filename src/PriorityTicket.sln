@@ -1,0 +1,52 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.37012.4
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PriorityTicket.Domain", "PriorityTicket.Domain\PriorityTicket.Domain.csproj", "{756B0D2E-4597-4871-B1EB-277EA617D161}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PriorityTicket.Infra", "PriorityTicket.Infra\PriorityTicket.Infra.csproj", "{6C2FC947-EF9F-479D-AAC1-B9D094966EAF}"
+	ProjectSection(ProjectDependencies) = postProject
+		{756B0D2E-4597-4871-B1EB-277EA617D161} = {756B0D2E-4597-4871-B1EB-277EA617D161}
+	EndProjectSection
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PriorityTicket.Application", "PriorityTicket.Application\PriorityTicket.Application.csproj", "{618DFF88-49B3-440E-B891-CF218BCA5BCA}"
+	ProjectSection(ProjectDependencies) = postProject
+		{6C2FC947-EF9F-479D-AAC1-B9D094966EAF} = {6C2FC947-EF9F-479D-AAC1-B9D094966EAF}
+	EndProjectSection
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PriorityTicket.API", "PriorityTicket.API\PriorityTicket.API.csproj", "{DBC0F39D-A08B-4C07-BFE8-B3975039A6CF}"
+	ProjectSection(ProjectDependencies) = postProject
+		{618DFF88-49B3-440E-B891-CF218BCA5BCA} = {618DFF88-49B3-440E-B891-CF218BCA5BCA}
+	EndProjectSection
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{756B0D2E-4597-4871-B1EB-277EA617D161}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{756B0D2E-4597-4871-B1EB-277EA617D161}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{756B0D2E-4597-4871-B1EB-277EA617D161}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{756B0D2E-4597-4871-B1EB-277EA617D161}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6C2FC947-EF9F-479D-AAC1-B9D094966EAF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6C2FC947-EF9F-479D-AAC1-B9D094966EAF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6C2FC947-EF9F-479D-AAC1-B9D094966EAF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6C2FC947-EF9F-479D-AAC1-B9D094966EAF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{618DFF88-49B3-440E-B891-CF218BCA5BCA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{618DFF88-49B3-440E-B891-CF218BCA5BCA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{618DFF88-49B3-440E-B891-CF218BCA5BCA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{618DFF88-49B3-440E-B891-CF218BCA5BCA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DBC0F39D-A08B-4C07-BFE8-B3975039A6CF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DBC0F39D-A08B-4C07-BFE8-B3975039A6CF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DBC0F39D-A08B-4C07-BFE8-B3975039A6CF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DBC0F39D-A08B-4C07-BFE8-B3975039A6CF}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {4AD3137D-86D2-4668-9F57-6FA1A5ED97F5}
+	EndGlobalSection
+EndGlobal

@@ -1,7 +1,8 @@
 ﻿namespace PriorityTicket.Domain.Interfaces;
 public interface IPostgresRepository
 {
-    public Task<IEnumerable<T>> GetAsync<T>(string query);
-    public Task<T> GetFirstOrDefaultAsync<T>(string query);
-    public Task UpdateAsync<T>(string query);
+    public Task<IEnumerable<T>> GetAsync<T>(string query, object? parameters = null);
+    public Task<T> QueryFirstOrDefaultAsync<T>(string query, object? parameters = null);
+    public Task UpdateAsync<T>(string query, object? parameters = null);
+    public Task<int> DeleteAsync<T>(string query, object? parameters = null);
 }

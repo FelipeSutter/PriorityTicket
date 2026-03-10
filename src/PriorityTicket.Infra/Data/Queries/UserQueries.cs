@@ -1,0 +1,75 @@
+﻿using PriorityTicket.Domain.DTOs;
+using System.Text;
+
+namespace PriorityTicket.Infra.Data.Queries;
+public static class UserQueries
+{
+
+    public static string CreateUser(this CreateUserRequest request) 
+    {
+        var sb = new StringBuilder();
+
+        sb.Append("INSERT INTO priority_ticket.tb_user (name, email, password_hash, role) VALUES");
+        sb.Append($"('{request.Name}', '{request.Email}', '{request.Password}', '{request.Role}')");
+
+        var query = sb.ToString();
+
+        return query;
+    }
+
+    public static string UpdateUser(this UpdateUserRequest request)
+    {
+        var sb = new StringBuilder();
+
+        sb.Append("UPDATE priority_ticket.tb_user");
+        sb.Append($"SET name = {request.Name}, email = {request.Email}, role = {request.Role}, updated_at = {DateTime.UtcNow}");
+        sb.Append($"WHERE id = {request.Id}");
+        sb.Append("RETURNING *;");
+
+        var query = sb.ToString();
+
+        return query;
+    }
+
+    public static string GetById()
+    {
+        return $@"
+            SELECT 
+                id, name, email, role, created_at, updated_at
+            FROM priority_ticket.tb_user
+            WHERE id = @Id;";
+    }
+
+    public static string GetByEmail()
+    {
+        return $@"
+            SELECT 
+                id, name, email, role, created_at, updated_at
+            FROM priority_ticket.tb_user
+            WHERE email = @Email;";
+    }
+
+    public static string GetAll()
+    {
+        return $@"
+            SELECT 
+                id, name, email, password_hash, role, created_at, updated_at
+            FROM priority_ticket.tb_user
+            ORDER BY created_at DESC;";
+    }
+
+    public static string DeleteUser()
+    {
+        return $@"
+            DELETE FROM priority_ticket.tb_user
+            WHERE id = @Id;";
+    }
+
+    public static string GetEmailExistence()
+    {
+        return $@"
+            SELECT COUNT(1) FROM priority_ticket.tb_user
+            WHERE email = @Email;";
+    }
+
+}

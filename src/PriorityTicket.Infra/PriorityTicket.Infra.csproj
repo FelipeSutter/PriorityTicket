@@ -18,8 +18,4 @@
     <ProjectReference Include="..\PriorityTicket.Domain\PriorityTicket.Domain.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Data\Queries\" />
-  </ItemGroup>
-
 </Project>

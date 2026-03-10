@@ -13,13 +13,13 @@ public class PostgresRepository : IPostgresRepository
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));  
     }
 
-    public async Task<IEnumerable<T>> GetAsync<T>(string query)
+    public async Task<IEnumerable<T>> GetAsync<T>(string query, object? parameters = null)
     {
         using (var connection = _settings.CreateConnection()) 
         {
             try 
             { 
-                var result = await connection.QueryAsync<T>(query);
+                var result = await connection.QueryAsync<T>(query, parameters);
                 return result;
             } 
             catch (Exception ex) 
@@ -29,13 +29,13 @@ public class PostgresRepository : IPostgresRepository
         }
     }
 
-    public async Task<T> GetFirstOrDefaultAsync<T>(string query)
+    public async Task<T> QueryFirstOrDefaultAsync<T>(string query, object? parameters = null)
     {
         using (var connection = _settings.CreateConnection())
         {
             try
             {
-                var result = await connection.QueryFirstOrDefaultAsync<T>(query);
+                var result = await connection.QueryFirstOrDefaultAsync<T>(query, parameters);
                 return result;
             } 
             catch (Exception ex)
@@ -45,15 +45,29 @@ public class PostgresRepository : IPostgresRepository
         }
     }
 
-    public async Task UpdateAsync<T>(string query)
+    public async Task UpdateAsync<T>(string query, object? parameters = null)
     {
         using (var connection = _settings.CreateConnection())
         {
             try
             {
-                await connection.ExecuteAsync(query);
+                await connection.ExecuteAsync(query, parameters);
             } 
             catch (Exception ex)
+            {
+                throw new Exception($"Error executing query: {query}. Message: {ex.Message}", ex);
+            }
+        }
+    }
+
+    public async Task<int> DeleteAsync<T>(string query, object? parameters = null)
+    {
+        using (var connection = _settings.CreateConnection())
+        {
+            try
+            {
+                return await connection.ExecuteAsync(query, parameters);
+            } catch (Exception ex)
             {
                 throw new Exception($"Error executing query: {query}. Message: {ex.Message}", ex);
             }

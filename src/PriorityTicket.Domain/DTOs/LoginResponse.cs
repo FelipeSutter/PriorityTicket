@@ -1,4 +1,4 @@
-namespace PriorityTicket.Application.DTOs;
+namespace PriorityTicket.Domain.DTOs;
 
 /// <summary>
 /// DTO para resposta de login

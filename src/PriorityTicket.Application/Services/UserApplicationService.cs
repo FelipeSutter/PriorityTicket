@@ -1,6 +1,6 @@
 namespace PriorityTicket.Application.Services;
 
-using PriorityTicket.Application.DTOs;
+using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Entities;
 using PriorityTicket.Domain.Enums;
 using PriorityTicket.Infra.Repositories;
@@ -42,23 +42,11 @@ public class UserApplicationService
 
         // Faz hash da senha
         var passwordHash = PasswordService.HashPassword(request.Password);
-
-        // Cria a entidade usuário
-        var user = new User
-        {
-            Id = Guid.NewGuid(),
-            Name = request.Name,
-            Email = request.Email,
-            PasswordHash = passwordHash,
-            Role = (RoleEnum)request.Role,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
+        request.Password = passwordHash; // Substitui a senha original pela hash para evitar exposição acidental
 
         // Salva no repositório
-        var createdUser = await _userRepository.CreateAsync(user);
-
-        return MapToResponse(createdUser);
+        var createdUser = await _userRepository.CreateAsync(request);
+        return createdUser;
     }
 
     /// <summary>
@@ -110,7 +98,7 @@ public class UserApplicationService
         if (user == null)
             throw new KeyNotFoundException($"Usuário com ID '{id}' não encontrado.");
 
-        return MapToResponse(user);
+        return user;
     }
 
     /// <summary>
@@ -119,7 +107,7 @@ public class UserApplicationService
     public async Task<IEnumerable<UserResponse>> GetAllAsync()
     {
         var users = await _userRepository.GetAllAsync();
-        return users.Select(MapToResponse);
+        return users;
     }
 
     /// <summary>
@@ -145,16 +133,16 @@ public class UserApplicationService
                 throw new InvalidOperationException($"Email '{request.Email}' já está em uso.");
         }
 
+        // Salva as alterações
+        await _userRepository.UpdateAsync(request);
+
         // Atualiza as propriedades
         user.Name = request.Name;
         user.Email = request.Email;
-        user.Role = (RoleEnum)request.Role;
+        user.Role = request.Role;
         user.UpdatedAt = DateTime.UtcNow;
 
-        // Salva as alterações
-        var updatedUser = await _userRepository.UpdateAsync(user);
-
-        return MapToResponse(updatedUser);
+        return user;
     }
 
     /// <summary>
@@ -182,7 +170,7 @@ public class UserApplicationService
             Id = user.Id,
             Name = user.Name,
             Email = user.Email,
-            Role = user.Role.ToString(),
+            Role = user.Role,
             CreatedAt = user.CreatedAt,
             UpdatedAt = user.UpdatedAt
         };

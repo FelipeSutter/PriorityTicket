@@ -1,4 +1,4 @@
-﻿namespace PriorityTicket.Domain.Interfaces;
+﻿namespace PriorityTicket.Domain.Interfaces.Repositories;
 public interface IPostgresRepository
 {
     public Task<IEnumerable<T>> GetAsync<T>(string query, object? parameters = null);

@@ -1,7 +1,7 @@
 namespace PriorityTicket.Infra.Repositories;
 
 using PriorityTicket.Domain.DTOs;
-using PriorityTicket.Domain.Interfaces;
+using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Infra.Data.Queries;
 
 /// <summary>
@@ -46,12 +46,12 @@ public class UserRepository : IUserRepository
     /// <summary>
     /// Obtém um usuário por email
     /// </summary>
-    public async Task<UserResponse?> GetByEmailAsync(string email)
+    public async Task<UserLoginResponse?> GetByEmailAsync(string email)
     {
         if (string.IsNullOrWhiteSpace(email))
             throw new ArgumentException("Email é obrigatório.", nameof(email));
 
-        var result = await _postgresRepository.QueryFirstOrDefaultAsync<UserResponse>(UserQueries.GetByEmail(), new { Email = email });
+        var result = await _postgresRepository.QueryFirstOrDefaultAsync<UserLoginResponse>(UserQueries.GetByEmail(), new { Email = email });
         return result ?? throw new InvalidOperationException("Falha ao buscar por Email.");
     }
 

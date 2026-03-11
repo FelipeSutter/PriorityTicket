@@ -44,7 +44,7 @@ public static class UserQueries
     {
         return $@"
             SELECT 
-                id, name, email, role, created_at, updated_at
+                id, name, email, password_hash, role, created_at, updated_at
             FROM priority_ticket.tb_user
             WHERE email = @Email;";
     }

@@ -1,5 +1,5 @@
 ﻿using Dapper;
-using PriorityTicket.Domain.Interfaces;
+using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Infra.Data.Settings;
 
 namespace PriorityTicket.Infra.Repositories;

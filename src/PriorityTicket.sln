@@ -16,8 +16,11 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PriorityTicket.Application"
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PriorityTicket.API", "PriorityTicket.API\PriorityTicket.API.csproj", "{DBC0F39D-A08B-4C07-BFE8-B3975039A6CF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PriorityTicket.IoC", "PriorityTicket.IoC\PriorityTicket.IoC.csproj", "{26F018AC-0183-40BC-812C-4768CF7E390B}"
 	ProjectSection(ProjectDependencies) = postProject
 		{618DFF88-49B3-440E-B891-CF218BCA5BCA} = {618DFF88-49B3-440E-B891-CF218BCA5BCA}
+		{6C2FC947-EF9F-479D-AAC1-B9D094966EAF} = {6C2FC947-EF9F-479D-AAC1-B9D094966EAF}
 	EndProjectSection
 EndProject
 Global
@@ -42,6 +45,10 @@ Global
 		{DBC0F39D-A08B-4C07-BFE8-B3975039A6CF}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{DBC0F39D-A08B-4C07-BFE8-B3975039A6CF}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{DBC0F39D-A08B-4C07-BFE8-B3975039A6CF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{26F018AC-0183-40BC-812C-4768CF7E390B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{26F018AC-0183-40BC-812C-4768CF7E390B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{26F018AC-0183-40BC-812C-4768CF7E390B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{26F018AC-0183-40BC-812C-4768CF7E390B}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

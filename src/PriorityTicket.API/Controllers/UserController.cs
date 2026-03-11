@@ -2,7 +2,7 @@ namespace PriorityTicket.API.Controllers;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PriorityTicket.Application.DTOs;
+using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Application.Services;
 
 /// <summary>
@@ -10,13 +10,13 @@ using PriorityTicket.Application.Services;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
-public class UsersController : ControllerBase
+public class UserController : ControllerBase
 {
-    private readonly UserApplicationService _userApplicationService;
+    private readonly UserService _userService;
 
-    public UsersController(UserApplicationService userApplicationService)
+    public UserController(UserService userService)
     {
-        _userApplicationService = userApplicationService ?? throw new ArgumentNullException(nameof(userApplicationService));
+        _userService = userService ?? throw new ArgumentNullException(nameof(userService));
     }
 
     /// <summary>
@@ -28,7 +28,7 @@ public class UsersController : ControllerBase
     {
         try
         {
-            var result = await _userApplicationService.RegisterAsync(request);
+            var result = await _userService.RegisterAsync(request);
             return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
         }
         catch (ArgumentException ex)
@@ -46,32 +46,6 @@ public class UsersController : ControllerBase
     }
 
     /// <summary>
-    /// Realiza login do usuário
-    /// </summary>
-    [HttpPost("login")]
-    [AllowAnonymous]
-    public async Task<ActionResult<LoginResponse>> Login([FromBody] LoginRequest request)
-    {
-        try
-        {
-            var result = await _userApplicationService.LoginAsync(request);
-            return Ok(result);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            return Unauthorized(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
-
-    /// <summary>
     /// Obtém um usuário por ID
     /// </summary>
     [HttpGet("{id}")]
@@ -80,7 +54,7 @@ public class UsersController : ControllerBase
     {
         try
         {
-            var result = await _userApplicationService.GetByIdAsync(id);
+            var result = await _userService.GetByIdAsync(id);
             return Ok(result);
         }
         catch (KeyNotFoundException ex)
@@ -106,7 +80,7 @@ public class UsersController : ControllerBase
     {
         try
         {
-            var result = await _userApplicationService.GetAllAsync();
+            var result = await _userService.GetAllAsync();
             return Ok(result);
         }
         catch (Exception ex)
@@ -124,7 +98,7 @@ public class UsersController : ControllerBase
     {
         try
         {
-            var result = await _userApplicationService.UpdateAsync(id, request);
+            var result = await _userService.UpdateAsync(id, request);
             return Ok(result);
         }
         catch (KeyNotFoundException ex)
@@ -154,7 +128,7 @@ public class UsersController : ControllerBase
     {
         try
         {
-            var result = await _userApplicationService.DeleteAsync(id);
+            var result = await _userService.DeleteAsync(id);
             if (!result)
                 return NotFound(new { message = "Usuário não encontrado." });
 

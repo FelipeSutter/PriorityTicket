@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\PriorityTicket.Application\PriorityTicket.Application.csproj" />
+    <ProjectReference Include="..\PriorityTicket.IoC\PriorityTicket.IoC.csproj" />
   </ItemGroup>
 
 </Project>

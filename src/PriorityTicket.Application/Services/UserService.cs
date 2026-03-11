@@ -1,23 +1,21 @@
 namespace PriorityTicket.Application.Services;
 
 using PriorityTicket.Domain.DTOs;
-using PriorityTicket.Domain.Entities;
-using PriorityTicket.Domain.Enums;
-using PriorityTicket.Infra.Repositories;
-using PriorityTicket.Infra.Security;
+using PriorityTicket.Domain.Interfaces.Repositories;
+using PriorityTicket.Domain.Interfaces.Services;
 
 /// <summary>
 /// Serviço de aplicação para gerenciar usuários
 /// </summary>
-public class UserApplicationService
+public class UserService : IUserService // Colocar interface da UserService
 {
     private readonly IUserRepository _userRepository;
-    private readonly JwtTokenService _jwtTokenService;
+    private readonly IPasswordService _passwordService;
 
-    public UserApplicationService(IUserRepository userRepository, JwtTokenService jwtTokenService)
+    public UserService(IUserRepository userRepository, IPasswordService passwordService)
     {
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
-        _jwtTokenService = jwtTokenService ?? throw new ArgumentNullException(nameof(jwtTokenService));
+        _passwordService = passwordService ?? throw new ArgumentNullException(nameof(passwordService));
     }
 
     /// <summary>
@@ -41,49 +39,11 @@ public class UserApplicationService
             throw new InvalidOperationException($"Email '{request.Email}' já está em uso.");
 
         // Faz hash da senha
-        var passwordHash = PasswordService.HashPassword(request.Password);
-        request.Password = passwordHash; // Substitui a senha original pela hash para evitar exposição acidental
+        request.Password = _passwordService.HashPassword(request.Password); // Substitui a senha original pela hash para evitar exposição acidental
 
         // Salva no repositório
         var createdUser = await _userRepository.CreateAsync(request);
         return createdUser;
-    }
-
-    /// <summary>
-    /// Realiza login do usuário
-    /// </summary>
-    public async Task<LoginResponse> LoginAsync(LoginRequest request)
-    {
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
-
-        if (string.IsNullOrWhiteSpace(request.Email))
-            throw new ArgumentException("Email é obrigatório.", nameof(request.Email));
-        if (string.IsNullOrWhiteSpace(request.Password))
-            throw new ArgumentException("Senha é obrigatória.", nameof(request.Password));
-
-        // Busca o usuário por email
-        var user = await _userRepository.GetByEmailAsync(request.Email);
-        if (user == null)
-            throw new UnauthorizedAccessException("Email ou senha inválidos.");
-
-        // Valida a senha
-        var passwordValid = PasswordService.VerifyPassword(request.Password, user.PasswordHash);
-        if (!passwordValid)
-            throw new UnauthorizedAccessException("Email ou senha inválidos.");
-
-        // Gera o token JWT
-        var token = _jwtTokenService.GenerateToken(user);
-
-        return new LoginResponse
-        {
-            UserId = user.Id,
-            Name = user.Name,
-            Email = user.Email,
-            Token = token,
-            Role = user.Role.ToString(),
-            ExpiresAt = DateTime.UtcNow.AddHours(1)
-        };
     }
 
     /// <summary>
@@ -158,21 +118,5 @@ public class UserApplicationService
             throw new KeyNotFoundException($"Usuário com ID '{id}' não encontrado.");
 
         return await _userRepository.DeleteAsync(id);
-    }
-
-    /// <summary>
-    /// Mapeia uma entidade User para UserResponse
-    /// </summary>
-    private static UserResponse MapToResponse(User user)
-    {
-        return new UserResponse
-        {
-            Id = user.Id,
-            Name = user.Name,
-            Email = user.Email,
-            Role = user.Role,
-            CreatedAt = user.CreatedAt,
-            UpdatedAt = user.UpdatedAt
-        };
     }
 }

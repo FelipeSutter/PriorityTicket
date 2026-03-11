@@ -1,7 +1,9 @@
 namespace PriorityTicket.Infra.Security;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
-using PriorityTicket.Domain.Entities;
+using PriorityTicket.Domain.DTOs;
+using PriorityTicket.Domain.Interfaces.Services;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -9,32 +11,26 @@ using System.Text;
 /// <summary>
 /// Serviço para gerar e validar tokens JWT
 /// </summary>
-public class JwtTokenService
+public class JwtTokenService : IJwtTokenService
 {
     private readonly string _secretKey;
     private readonly string _issuer;
     private readonly string _audience;
-    private readonly int _expirationMinutes;
+    private readonly int _expirationMinutes = 60;
+    private readonly IConfiguration _configuration;
 
-    public JwtTokenService(string secretKey, string issuer, string audience, int expirationMinutes = 60)
+    public JwtTokenService(IConfiguration configuration)
     {
-        if (string.IsNullOrWhiteSpace(secretKey) || secretKey.Length < 32)
-            throw new ArgumentException("Chave secreta deve ter pelo menos 32 caracteres.", nameof(secretKey));
-        if (string.IsNullOrWhiteSpace(issuer))
-            throw new ArgumentException("Issuer é obrigatório.", nameof(issuer));
-        if (string.IsNullOrWhiteSpace(audience))
-            throw new ArgumentException("Audience é obrigatório.", nameof(audience));
-
-        _secretKey = secretKey;
-        _issuer = issuer;
-        _audience = audience;
-        _expirationMinutes = expirationMinutes;
+        _secretKey = _configuration["Jwt:SecretKey"] ?? "";
+        _issuer = _configuration["Jwt:Issuer"] ?? "";
+        _audience = _configuration["Jwt:Audience"] ?? "";
+        _expirationMinutes = int.Parse(_configuration["Jwt:TokenExpirationMinutes"] ?? "60");
     }
 
     /// <summary>
     /// Gera um token JWT para o usuário
     /// </summary>
-    public string GenerateToken(User user)
+    public string GenerateToken(UserLoginResponse user)
     {
         if (user == null)
             throw new ArgumentNullException(nameof(user));

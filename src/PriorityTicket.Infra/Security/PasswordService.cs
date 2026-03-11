@@ -1,17 +1,17 @@
 namespace PriorityTicket.Infra.Security;
 
+using PriorityTicket.Domain.Interfaces.Services;
 using System.Security.Cryptography;
-using System.Text;
 
 /// <summary>
 /// Serviço para hash e validação de senhas
 /// </summary>
-public class PasswordService
+public class PasswordService : IPasswordService
 {
     /// <summary>
     /// Gera um hash da senha usando PBKDF2
     /// </summary>
-    public static string HashPassword(string password)
+    public string HashPassword(string password)
     {
         if (string.IsNullOrWhiteSpace(password))
             throw new ArgumentException("Senha é obrigatória.", nameof(password));
@@ -32,7 +32,7 @@ public class PasswordService
     /// <summary>
     /// Valida uma senha contra um hash
     /// </summary>
-    public static bool VerifyPassword(string password, string hash)
+    public bool VerifyPassword(string password, string hash)
     {
         if (string.IsNullOrWhiteSpace(password))
             throw new ArgumentException("Senha é obrigatória.", nameof(password));

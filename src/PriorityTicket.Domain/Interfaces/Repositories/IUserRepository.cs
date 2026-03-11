@@ -1,4 +1,4 @@
-namespace PriorityTicket.Infra.Repositories;
+namespace PriorityTicket.Domain.Interfaces.Repositories;
 
 using PriorityTicket.Domain.DTOs;
 
@@ -9,7 +9,7 @@ public interface IUserRepository
 {
     Task<UserResponse> CreateAsync(CreateUserRequest user);
     Task<UserResponse?> GetByIdAsync(Guid id);
-    Task<UserResponse?> GetByEmailAsync(string email);
+    Task<UserLoginResponse?> GetByEmailAsync(string email);
     Task<IEnumerable<UserResponse>> GetAllAsync();
     Task UpdateAsync(UpdateUserRequest user);
     Task<bool> DeleteAsync(Guid id);

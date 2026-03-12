@@ -3,7 +3,7 @@ namespace PriorityTicket.API.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PriorityTicket.Domain.DTOs;
-using PriorityTicket.Application.Services;
+using PriorityTicket.Domain.Interfaces.Services;
 
 /// <summary>
 /// Controller para gerenciar usuários
@@ -12,9 +12,9 @@ using PriorityTicket.Application.Services;
 [Route("api/[controller]")]
 public class UserController : ControllerBase
 {
-    private readonly UserService _userService;
+    private readonly IUserService _userService;
 
-    public UserController(UserService userService)
+    public UserController(IUserService userService)
     {
         _userService = userService ?? throw new ArgumentNullException(nameof(userService));
     }
@@ -75,7 +75,7 @@ public class UserController : ControllerBase
     /// Obtém todos os usuários
     /// </summary>
     [HttpGet]
-    [Authorize(Roles = "Admin")]
+    [AllowAnonymous]
     public async Task<ActionResult<IEnumerable<UserResponse>>> GetAll()
     {
         try

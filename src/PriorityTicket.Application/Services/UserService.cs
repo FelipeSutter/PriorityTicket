@@ -30,8 +30,8 @@ public class UserService : IUserService // Colocar interface da UserService
             throw new ArgumentException("Nome é obrigatório.", nameof(request.Name));
         if (string.IsNullOrWhiteSpace(request.Email))
             throw new ArgumentException("Email é obrigatório.", nameof(request.Email));
-        if (string.IsNullOrWhiteSpace(request.Password))
-            throw new ArgumentException("Senha é obrigatória.", nameof(request.Password));
+        if (string.IsNullOrWhiteSpace(request.PasswordHash))
+            throw new ArgumentException("Senha é obrigatória.", nameof(request.PasswordHash));
 
         // Verifica se o email já existe
         var emailExists = await _userRepository.EmailExistsAsync(request.Email);
@@ -39,7 +39,7 @@ public class UserService : IUserService // Colocar interface da UserService
             throw new InvalidOperationException($"Email '{request.Email}' já está em uso.");
 
         // Faz hash da senha
-        request.Password = _passwordService.HashPassword(request.Password); // Substitui a senha original pela hash para evitar exposição acidental
+        request.PasswordHash = _passwordService.HashPassword(request.PasswordHash); // Substitui a senha original pela hash para evitar exposição acidental
 
         // Salva no repositório
         var createdUser = await _userRepository.CreateAsync(request);

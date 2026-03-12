@@ -9,6 +9,7 @@ builder.Services.AddSwaggerGen();
 
 // Configuração do PostgreSQL
 builder.Services.ConfigurePostgres();
+builder.Services.ConfigureDapperSnakeCase();
 
 // Injeção de dependências
 builder.Services.StartDependencyInjection();

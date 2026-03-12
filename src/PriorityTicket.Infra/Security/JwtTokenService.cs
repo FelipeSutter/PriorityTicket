@@ -21,6 +21,7 @@ public class JwtTokenService : IJwtTokenService
 
     public JwtTokenService(IConfiguration configuration)
     {
+        _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _secretKey = _configuration["Jwt:SecretKey"] ?? "";
         _issuer = _configuration["Jwt:Issuer"] ?? "";
         _audience = _configuration["Jwt:Audience"] ?? "";

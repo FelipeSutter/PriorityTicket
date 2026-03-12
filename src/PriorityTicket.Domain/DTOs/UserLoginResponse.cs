@@ -1,8 +1,11 @@
 ﻿using PriorityTicket.Domain.Bases;
+using System.Text.Json.Serialization;
 
 namespace PriorityTicket.Domain.DTOs;
 public class UserLoginResponse : UserBase
 {
     public Guid Id { get; set; }
-    public string Password { get; set; } = string.Empty;
+
+    [JsonPropertyName("Password")]
+    public string PasswordHash { get; set; } = string.Empty;
 }

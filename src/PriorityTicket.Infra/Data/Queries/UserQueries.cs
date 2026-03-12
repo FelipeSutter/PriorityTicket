@@ -10,7 +10,8 @@ public static class UserQueries
         var sb = new StringBuilder();
 
         sb.Append("INSERT INTO priority_ticket.tb_user (name, email, password_hash, role) VALUES");
-        sb.Append($"('{request.Name}', '{request.Email}', '{request.Password}', '{request.Role}')");
+        sb.Append($"('{request.Name}', '{request.Email}', '{request.PasswordHash}', '{(int)request.Role}')");
+        sb.Append("RETURNING *;");
 
         var query = sb.ToString();
 
@@ -22,7 +23,7 @@ public static class UserQueries
         var sb = new StringBuilder();
 
         sb.Append("UPDATE priority_ticket.tb_user");
-        sb.Append($"SET name = {request.Name}, email = {request.Email}, role = {request.Role}, updated_at = {DateTime.UtcNow}");
+        sb.Append($"SET name = {request.Name}, email = {request.Email}, role = {(int)request.Role}, updated_at = {DateTime.Now}");
         sb.Append($"WHERE id = {request.Id}");
         sb.Append("RETURNING *;");
 

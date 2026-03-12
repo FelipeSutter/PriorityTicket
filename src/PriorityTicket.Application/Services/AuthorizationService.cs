@@ -36,7 +36,7 @@ public class AuthorizationService : IAuthorizationService
             throw new UnauthorizedAccessException("Email ou senha inválidos.");
 
         // Valida a senha
-        var passwordValid = _passwordService.VerifyPassword(request.Password, user.Password);
+        var passwordValid = _passwordService.VerifyPassword(request.Password, user.PasswordHash);
         if (!passwordValid)
             throw new UnauthorizedAccessException("Email ou senha inválidos.");
 

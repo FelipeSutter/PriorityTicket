@@ -1,4 +1,5 @@
 using PriorityTicket.Domain.Bases;
+using System.Text.Json.Serialization;
 
 namespace PriorityTicket.Domain.DTOs;
 
@@ -7,5 +8,6 @@ namespace PriorityTicket.Domain.DTOs;
 /// </summary>
 public class CreateUserRequest : UserBase
 {
-    public string Password { get; set; } = string.Empty;
+    [JsonPropertyName("Password")]
+    public string PasswordHash { get; set; } = string.Empty;
 }

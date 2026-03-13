@@ -94,13 +94,14 @@ public class UserService : IUserService // Colocar interface da UserService
         }
 
         // Salva as alterações
+        request.Id = id; // Garante que o ID do request seja o mesmo do usuário a ser atualizado
         await _userRepository.UpdateAsync(request);
 
         // Atualiza as propriedades
         user.Name = request.Name;
         user.Email = request.Email;
         user.Role = request.Role;
-        user.UpdatedAt = DateTime.UtcNow;
+        user.UpdatedAt = DateTime.Now;
 
         return user;
     }

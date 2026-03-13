@@ -22,10 +22,10 @@ public static class UserQueries
     {
         var sb = new StringBuilder();
 
-        sb.Append("UPDATE priority_ticket.tb_user");
-        sb.Append($"SET name = {request.Name}, email = {request.Email}, role = {(int)request.Role}, updated_at = {DateTime.Now}");
-        sb.Append($"WHERE id = {request.Id}");
-        sb.Append("RETURNING *;");
+        sb.AppendLine("UPDATE priority_ticket.tb_user");
+        sb.AppendLine($"SET name = '{request.Name}', email = '{request.Email}', role = '{(int)request.Role}', updated_at = '{DateTime.Now}'");
+        sb.AppendLine($"WHERE id = '{request.Id}'");
+        sb.AppendLine("RETURNING *;");
 
         var query = sb.ToString();
 

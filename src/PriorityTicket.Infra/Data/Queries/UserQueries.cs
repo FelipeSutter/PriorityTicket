@@ -9,9 +9,9 @@ public static class UserQueries
     {
         var sb = new StringBuilder();
 
-        sb.Append("INSERT INTO priority_ticket.tb_user (name, email, password_hash, role) VALUES");
-        sb.Append($"('{request.Name}', '{request.Email}', '{request.PasswordHash}', '{(int)request.Role}')");
-        sb.Append("RETURNING *;");
+        sb.AppendLine("INSERT INTO priority_ticket.tb_user (name, email, password_hash, role) VALUES");
+        sb.AppendLine($"('{request.Name}', '{request.Email}', '{request.PasswordHash}', '{(int)request.Role}')");
+        sb.AppendLine("RETURNING *;");
 
         var query = sb.ToString();
 

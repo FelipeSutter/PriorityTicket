@@ -14,11 +14,13 @@ public static class DependencyInjectionConfiguration
         // Application
         services.AddScoped<IAuthorizationService, AuthorizationService>();
         services.AddScoped<IUserService, UserService>();
+        services.AddScoped<IVariableService, VariableService>();
         // Domain Services
         services.AddScoped<IPasswordService, PasswordService>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         // Repositories
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IVariableRepository, VariableRepository>();
     }
 
 }

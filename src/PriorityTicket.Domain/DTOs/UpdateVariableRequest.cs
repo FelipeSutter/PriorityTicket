@@ -1,4 +1,5 @@
 using PriorityTicket.Domain.Bases;
+using System.Text.Json.Serialization;
 
 namespace PriorityTicket.Domain.DTOs;
 
@@ -7,5 +8,6 @@ namespace PriorityTicket.Domain.DTOs;
 /// </summary>
 public class UpdateVariableRequest : VariableBase
 {
+    [JsonIgnore]
     public Guid Id { get; set; }
 }

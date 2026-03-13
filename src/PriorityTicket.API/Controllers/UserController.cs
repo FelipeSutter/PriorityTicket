@@ -75,7 +75,7 @@ public class UserController : ControllerBase
     /// Obtém todos os usuários
     /// </summary>
     [HttpGet]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<IEnumerable<UserResponse>>> GetAll()
     {
         try

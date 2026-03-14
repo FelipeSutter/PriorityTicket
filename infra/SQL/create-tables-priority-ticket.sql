@@ -29,10 +29,11 @@
          description TEXT NOT NULL,
          status INTEGER NOT NULL,
          priority_level INTEGER NOT NULL,
+         priority_score DECIMAL(3, 2) NOT NULL DEFAULT 0,
          created_at TIMESTAMP NOT NULL DEFAULT NOW(),
          updated_at TIMESTAMP ,
          updated_by VARCHAR(255),
-         FOREIGN KEY (user_id) REFERENCES tb_user(id) ON DELETE CASCADE
+         FOREIGN KEY (user_id) REFERENCES priority_ticket.tb_user(id) ON DELETE CASCADE
      );
 
      -- Tabela de Variáveis do Ticket
@@ -43,8 +44,8 @@
          value INTEGER NOT NULL,
          weight_applied DECIMAL(3, 2) NOT NULL,
          created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-         FOREIGN KEY (ticket_id) REFERENCES tb_ticket(id) ON DELETE CASCADE,
-         FOREIGN KEY (variable_id) REFERENCES tb_variables(id) ON DELETE CASCADE
+         FOREIGN KEY (ticket_id) REFERENCES priority_ticket.tb_ticket(id) ON DELETE CASCADE,
+         FOREIGN KEY (variable_id) REFERENCES priority_ticket.tb_variables(id) ON DELETE CASCADE
      );
 
      -- Tabela de Comentários

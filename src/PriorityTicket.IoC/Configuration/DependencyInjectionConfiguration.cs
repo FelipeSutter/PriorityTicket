@@ -15,12 +15,16 @@ public static class DependencyInjectionConfiguration
         services.AddScoped<IAuthorizationService, AuthorizationService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IVariableService, VariableService>();
+        services.AddScoped<ITicketService, TicketService>();
         // Domain Services
         services.AddScoped<IPasswordService, PasswordService>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddScoped<IPrioritizationService, PrioritizationService>();
         // Repositories
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IVariableRepository, VariableRepository>();
+        services.AddScoped<ITicketRepository, TicketRepository>();
+        services.AddScoped<ITicketVariableRepository, TicketVariableRepository>();
     }
 
 }

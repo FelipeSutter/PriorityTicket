@@ -54,6 +54,15 @@ public static class VariableQueries
             ORDER BY created_at DESC;";
     }
 
+    public static string GetByIdList()
+    {
+        return $@"
+            SELECT 
+                id, name, description, weight, created_at, updated_at
+            FROM priority_ticket.tb_variables
+            WHERE id = ANY(@Ids);";
+    }
+
     public static string GetByName()
     {
         return $@"

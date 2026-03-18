@@ -32,10 +32,6 @@ public class TicketRepository : ITicketRepository
         if (result == null)
             throw new InvalidOperationException("Falha ao criar ticket.");
 
-        // Carrega as variáveis do ticket
-        var variables = await _ticketVariableRepository.GetByTicketIdAsync(result.Id);
-        result.Variables = variables.ToList();
-
         return result;
     }
 
@@ -138,14 +134,14 @@ public class TicketRepository : ITicketRepository
     /// <summary>
     /// Atualiza a prioridade de um ticket
     /// </summary>
-    public async Task UpdatePriorityAsync(Guid ticketId, PriorityLevelEnum priorityLevel, decimal priorityScore)
+    public async Task UpdatePriorityAsync(Guid ticketId, PriorityLevelEnum priorityLevel, decimal priorityScore, StatusEnum status)
     {
         if (ticketId == Guid.Empty)
             throw new ArgumentException("TicketId é obrigatório.", nameof(ticketId));
 
         await _postgresRepository.UpdateAsync<TicketResponse>(
             TicketQueries.UpdatePriority(),
-            new { Id = ticketId, PriorityLevel = (int)priorityLevel, PriorityScore = priorityScore, UpdatedAt = DateTime.Now }
+            new { Id = ticketId, PriorityLevel = (int)priorityLevel, PriorityScore = priorityScore, Status = (int)status, UpdatedAt = DateTime.Now }
         );
     }
 

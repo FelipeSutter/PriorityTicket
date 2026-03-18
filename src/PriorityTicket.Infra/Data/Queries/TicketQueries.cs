@@ -1,4 +1,5 @@
 using PriorityTicket.Domain.DTOs;
+using PriorityTicket.Domain.Enums;
 using System.Text;
 
 namespace PriorityTicket.Infra.Data.Queries;
@@ -13,7 +14,7 @@ public static class TicketQueries
         var sb = new StringBuilder();
 
         sb.Append("INSERT INTO priority_ticket.tb_ticket (user_id, name, description, status, priority_level, priority_score, created_at, updated_at) VALUES");
-        sb.Append($"('{request.UserId}', '{request.Name}', '{request.Description}', '{(int)0}', '{(int)0}', '0', '{DateTime.Now}', '{DateTime.Now}')");
+        sb.Append($"('{request.UserId}', '{request.Name}', '{request.Description}', '{(int)StatusEnum.PendingPrioritization}', '{(int)PriorityLevelEnum.NotPrioritized}', '0', '{DateTime.Now}', '{DateTime.Now}')");
         sb.Append("RETURNING *;");
 
         var query = sb.ToString();
@@ -63,6 +64,15 @@ public static class TicketQueries
             ORDER BY created_at DESC;";
     }
 
+    public static string GetByIdList()
+    {
+        return $@"
+            SELECT 
+                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, updated_by
+            FROM priority_ticket.tb_ticket
+            WHERE id = ANY(@Ids);";
+    }
+
     public static string UpdateStatus()
     {
         return $@"
@@ -75,7 +85,7 @@ public static class TicketQueries
     {
         return $@"
             UPDATE priority_ticket.tb_ticket
-            SET priority_level = @PriorityLevel, priority_score = @PriorityScore, updated_at = @UpdatedAt
+            SET priority_level = @PriorityLevel, priority_score = @PriorityScore, status = @Status, updated_at = @UpdatedAt
             WHERE id = @Id;";
     }
 

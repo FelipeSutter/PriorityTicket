@@ -1,4 +1,5 @@
 using PriorityTicket.Domain.DTOs;
+using PriorityTicket.Domain.Enums;
 using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Domain.Interfaces.Services;
 
@@ -28,7 +29,7 @@ public class TicketService : ITicketService
     }
 
     /// <summary>
-    /// Cria um novo ticket com variáveis associadas
+    /// Cria um novo ticket com variáveis associadas (com transação e rollback em caso de erro)
     /// </summary>
     public async Task<TicketResponse> CreateAsync(CreateTicketRequest request)
     {
@@ -44,10 +45,8 @@ public class TicketService : ITicketService
         if (request.Variables == null || request.Variables.Count == 0)
             throw new ArgumentException("Pelo menos uma variável é obrigatória.", nameof(request.Variables));
 
-        // Valida se todas as variáveis existem e coleta seus pesos
-        var variables = new List<(decimal value, decimal weight)>();
-        decimal totalWeight = 0;
-
+        // Valida IDs das variáveis e coleta seus IDs únicos
+        var variableIds = new HashSet<Guid>();
         foreach (var ticketVar in request.Variables)
         {
             if (ticketVar.VariableId == Guid.Empty)
@@ -55,40 +54,81 @@ public class TicketService : ITicketService
             if (ticketVar.Value < 1 || ticketVar.Value > 5)
                 throw new ArgumentException("Valor deve estar entre 1 e 5.", nameof(ticketVar.Value));
 
-            var variable = await _variableRepository.GetByIdAsync(ticketVar.VariableId);
-            if (variable == null)
-                throw new KeyNotFoundException($"Variável com ID '{ticketVar.VariableId}' não encontrada.");
+            variableIds.Add(ticketVar.VariableId);
+        }
 
+        // Busca todas as variáveis de uma vez
+        var variablesDb = (await _variableRepository.GetByIdListAsync(variableIds)).ToDictionary(v => v.Id);
+
+        // Valida se todas as variáveis existem e monta dicionário de pesos
+        var variableWeights = new Dictionary<Guid, decimal>();
+        decimal totalWeight = 0;
+
+        foreach (var variableId in variableIds)
+        {
+            if (!variablesDb.TryGetValue(variableId, out var variable))
+                throw new KeyNotFoundException($"Variável com ID '{variableId}' não encontrada.");
+
+            variableWeights[variableId] = variable.Weight;
             totalWeight += variable.Weight;
-            variables.Add((ticketVar.Value, variable.Weight));
         }
 
         // Valida se a soma dos pesos não ultrapassa 100%
         if (totalWeight > 1)
             throw new InvalidOperationException($"A soma dos pesos das variáveis ({totalWeight:P}) não pode ultrapassar 100%.");
 
-        // Cria o ticket
-        var ticketResponse = await _ticketRepository.CreateAsync(request);
-
-        // Cria as variáveis do ticket
-        foreach (var ticketVar in request.Variables)
+        try
         {
-            var variable = await _variableRepository.GetByIdAsync(ticketVar.VariableId);
-            await _ticketVariableRepository.CreateAsync(ticketResponse.Id, ticketVar.VariableId, ticketVar.Value, variable!.Weight);
+            // Cria o ticket (com status PendingPrioritization e priorityLevel NotPrioritized)
+            // Aqui depois vai ficar o envio para a fila como pendente de priorização e o processamento assíncrono vai calcular a prioridade e atualizar o ticket
+            // Através do worker / HostedService que vai consumir a fila e processar os tickets pendentes
+            var ticketResponse = await _ticketRepository.CreateAsync(request);
+
+            try
+            {
+                // Prepara dados para criar todas as variáveis do ticket em lote
+                var ticketVariablesToCreate = request.Variables
+                    .Select(tv => new CreateTicketVariableDto
+                    {
+                        TicketId = ticketResponse.Id,
+                        VariableId = tv.VariableId,
+                        Value = tv.Value,
+                        Weight = variableWeights[tv.VariableId]
+                    })
+                    .ToList();
+
+                // Cria todas as variáveis do ticket em uma única operação
+                await _ticketVariableRepository.CreateBatchAsync(ticketVariablesToCreate);
+
+                // Prepara dados para calcular o score usando lista de tuplas
+                var priorityVariables = ticketVariablesToCreate
+                    .Select(tv => (value: (decimal)tv.Value, weight: tv.Weight))
+                    .ToList();
+
+                // Calcula o score de prioridade usando o serviço de priorização
+                var priorityScore = _prioritizationService.CalculatePriorityScore(priorityVariables);
+
+                // Obtém o nível de prioridade baseado no score
+                var priorityLevel = _prioritizationService.GetPriorityLevel(priorityScore);
+
+                // Atualiza o ticket com a prioridade calculada e muda o status para Open
+                await _ticketRepository.UpdatePriorityAsync(ticketResponse.Id, priorityLevel, priorityScore, StatusEnum.Open);
+
+                // Recarrega o ticket com as informações atualizadas
+                var finalTicket = await _ticketRepository.GetByIdAsync(ticketResponse.Id);
+                return finalTicket!;
+            }
+            catch (Exception ex)
+            {
+                // Rollback: deleta o ticket criado se houver erro ao criar as variáveis
+                await _ticketRepository.DeleteAsync(ticketResponse.Id);
+                throw new InvalidOperationException("Não foi possível criar o ticket. As variáveis não puderam ser associadas. O ticket foi removido.", ex);
+            }
         }
-
-        // Calcula o score de prioridade usando o serviço de priorização
-        var priorityScore = _prioritizationService.CalculatePriorityScore(variables);
-
-        // Obtém o nível de prioridade baseado no score
-        var priorityLevel = _prioritizationService.GetPriorityLevel(priorityScore);
-
-        // Atualiza o ticket com a prioridade calculada
-        await _ticketRepository.UpdatePriorityAsync(ticketResponse.Id, priorityLevel, priorityScore);
-
-        // Recarrega o ticket com as informações atualizadas
-        var finalTicket = await _ticketRepository.GetByIdAsync(ticketResponse.Id);
-        return finalTicket!;
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("Não foi possível criar o ticket. Por favor, tente novamente.", ex);
+        }
     }
 
     /// <summary>
@@ -173,33 +213,28 @@ public class TicketService : ITicketService
         if (!ticketVariables.Any())
             throw new InvalidOperationException("Ticket sem variáveis não pode ser repriorizado.");
 
-        // Prepara as variáveis com seus pesos atualizados para recalcular o score
-        var updatedVariables = new List<(decimal value, decimal weight)>();
+        // Coleta IDs das variáveis e busca todas de uma vez
+        var variableIds = ticketVariables.Select(tv => tv.VariableId).Distinct();
+        var variablesDb = (await _variableRepository.GetByIdListAsync(variableIds)).ToDictionary(v => v.Id);
 
-        foreach (var ticketVar in ticketVariables)
-        {
-            // Busca a variável atual no banco para verificar se houve mudanças
-            var variable = await _variableRepository.GetByIdAsync(ticketVar.VariableId);
-            
-            if (variable != null)
+        // Prepara dados para calcular o score verificando mudanças de pesos
+        var updatedVariables = ticketVariables
+            .Select(ticketVar =>
             {
-                // Se o peso mudou, usa o novo peso; caso contrário, usa o peso armazenado
-                var weightToUse = variable.Weight != ticketVar.WeightApplied ? variable.Weight : ticketVar.WeightApplied;
-                updatedVariables.Add((ticketVar.Value, weightToUse));
-            }
-            else
-            {
-                // Se a variável foi deletada, usa o peso armazenado
-                updatedVariables.Add((ticketVar.Value, ticketVar.WeightApplied));
-            }
-        }
+                var weightToUse = variablesDb.TryGetValue(ticketVar.VariableId, out var variable)
+                    ? (variable.Weight != ticketVar.WeightApplied ? variable.Weight : ticketVar.WeightApplied)
+                    : ticketVar.WeightApplied; // Se variável foi deletada, usa peso armazenado
+
+                return (value: (decimal)ticketVar.Value, weight: weightToUse);
+            })
+            .ToList();
 
         // Calcula o novo score usando o serviço de priorização
         var newPriorityScore = _prioritizationService.CalculatePriorityScore(updatedVariables);
         var newPriorityLevel = _prioritizationService.GetPriorityLevel(newPriorityScore);
 
-        // Atualiza o ticket com a nova prioridade
-        await _ticketRepository.UpdatePriorityAsync(ticketId, newPriorityLevel, newPriorityScore);
+        // Atualiza o ticket com a nova prioridade e muda o status para Reprioritized
+        await _ticketRepository.UpdatePriorityAsync(ticketId, newPriorityLevel, newPriorityScore, StatusEnum.Reprioritized);
 
         // Retorna o ticket repriorizado
         var updatedTicket = await _ticketRepository.GetByIdAsync(ticketId);

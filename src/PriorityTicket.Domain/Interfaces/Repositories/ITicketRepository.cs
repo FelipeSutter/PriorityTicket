@@ -14,6 +14,6 @@ public interface ITicketRepository
     Task<IEnumerable<TicketResponse>> GetByUserIdAsync(Guid userId);
     Task UpdateAsync(UpdateTicketRequest ticket);
     Task UpdateStatusAsync(Guid ticketId, StatusEnum status, string? updatedBy = null);
-    Task UpdatePriorityAsync(Guid ticketId, PriorityLevelEnum priorityLevel, decimal priorityScore);
+    Task UpdatePriorityAsync(Guid ticketId, PriorityLevelEnum priorityLevel, decimal priorityScore, StatusEnum status);
     Task<bool> DeleteAsync(Guid id);
 }

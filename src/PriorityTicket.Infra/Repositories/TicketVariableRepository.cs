@@ -37,6 +37,20 @@ public class TicketVariableRepository : ITicketVariableRepository
     }
 
     /// <summary>
+    /// Cria múltiplas variáveis de ticket em uma única operação
+    /// </summary>
+    public async Task<IEnumerable<TicketVariableResponse>> CreateBatchAsync(IEnumerable<CreateTicketVariableDto> ticketVariables)
+    {
+        if (ticketVariables == null || !ticketVariables.Any())
+            throw new ArgumentException("Lista de variáveis é obrigatória.", nameof(ticketVariables));
+
+        var query = TicketVariableQueries.CreateTicketVariablesBatch(ticketVariables);
+        var result = await _postgresRepository.GetAsync<TicketVariableResponse>(query);
+
+        return result ?? throw new InvalidOperationException("Falha ao criar variáveis do ticket.");
+    }
+
+    /// <summary>
     /// Obtém todas as variáveis de um ticket
     /// </summary>
     public async Task<IEnumerable<TicketVariableResponse>> GetByTicketIdAsync(Guid ticketId)

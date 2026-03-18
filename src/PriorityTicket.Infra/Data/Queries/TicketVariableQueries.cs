@@ -1,3 +1,5 @@
+using PriorityTicket.Domain.DTOs;
+using System.Globalization;
 using System.Text;
 
 namespace PriorityTicket.Infra.Data.Queries;
@@ -12,12 +14,36 @@ public static class TicketVariableQueries
         var sb = new StringBuilder();
 
         sb.Append("INSERT INTO priority_ticket.tb_ticket_variables (ticket_id, variable_id, value, weight_applied, created_at) VALUES");
-        sb.Append($"('{ticketId}', '{variableId}', '{value}', '{weightApplied}', '{DateTime.Now}')");
+        sb.Append($"('{ticketId}', '{variableId}', '{value}', '{weightApplied.ToString(CultureInfo.InvariantCulture)}', '{DateTime.Now}')");
         sb.Append("RETURNING *;");
 
         var query = sb.ToString();
 
         return query;
+    }
+
+    public static string CreateTicketVariablesBatch(IEnumerable<CreateTicketVariableDto> ticketVariables)
+    {
+        var sb = new StringBuilder();
+        var variables = ticketVariables.ToList();
+
+        if (!variables.Any())
+            throw new ArgumentException("Lista de variáveis não pode estar vazia.", nameof(ticketVariables));
+
+        sb.Append("INSERT INTO priority_ticket.tb_ticket_variables (ticket_id, variable_id, value, weight_applied, created_at)\nVALUES\n");
+
+        for (int i = 0; i < variables.Count; i++)
+        {
+            var tv = variables[i];
+            sb.Append($"('{tv.TicketId}', '{tv.VariableId}', '{tv.Value}', '{tv.Weight.ToString(CultureInfo.InvariantCulture)}', '{DateTime.Now}')");
+
+            if (i < variables.Count - 1)
+                sb.Append(",\n");
+        }
+
+        sb.Append("\nRETURNING *;");
+
+        return sb.ToString();
     }
 
     public static string GetByTicketId()

@@ -10,5 +10,6 @@ public enum StatusEnum
     InProgress = 2,
     Resolved = 3,
     Closed = 4,
-    Cancelled = 5
+    Cancelled = 5,
+    Reprioritized = 6
 }

@@ -53,6 +53,22 @@ public class VariableRepository : IVariableRepository
     }
 
     /// <summary>
+    /// Obtém múltiplas variáveis por uma lista de IDs
+    /// </summary>
+    public async Task<IEnumerable<VariableResponse>> GetByIdListAsync(IEnumerable<Guid> ids)
+    {
+        if (ids == null || !ids.Any())
+            throw new ArgumentException("Lista de IDs é obrigatória.", nameof(ids));
+
+        var result = await _postgresRepository.GetAsync<VariableResponse>(
+            VariableQueries.GetByIdList(),
+            new { Ids = ids.ToArray() }
+        );
+
+        return result ?? new List<VariableResponse>();
+    }
+
+    /// <summary>
     /// Atualiza uma variável
     /// </summary>
     public async Task UpdateAsync(UpdateVariableRequest variable)

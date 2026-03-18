@@ -16,6 +16,7 @@ public static class DependencyInjectionConfiguration
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IVariableService, VariableService>();
         services.AddScoped<ITicketService, TicketService>();
+        services.AddScoped<ICommentService, CommentService>();
         // Domain Services
         services.AddScoped<IPasswordService, PasswordService>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
@@ -25,6 +26,7 @@ public static class DependencyInjectionConfiguration
         services.AddScoped<IVariableRepository, VariableRepository>();
         services.AddScoped<ITicketRepository, TicketRepository>();
         services.AddScoped<ITicketVariableRepository, TicketVariableRepository>();
+        services.AddScoped<ICommentRepository, CommentRepository>();
     }
 
 }

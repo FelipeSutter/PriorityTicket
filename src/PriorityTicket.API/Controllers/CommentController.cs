@@ -1,0 +1,167 @@
+namespace PriorityTicket.API.Controllers;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using PriorityTicket.Domain.DTOs;
+using PriorityTicket.Domain.Interfaces.Services;
+
+/// <summary>
+/// Controller para gerenciar comentários de tickets
+/// </summary>
+[ApiController]
+[Route("api/[controller]")]
+[Authorize]
+public class CommentController : ControllerBase
+{
+    private readonly ICommentService _commentService;
+
+    public CommentController(ICommentService commentService)
+    {
+        _commentService = commentService ?? throw new ArgumentNullException(nameof(commentService));
+    }
+
+    /// <summary>
+    /// Cria um novo comentário em um ticket
+    /// </summary>
+    [HttpPost]
+    public async Task<ActionResult<CommentResponse>> Create([FromBody] CreateCommentRequest request)
+    {
+        try
+        {
+            var result = await _commentService.CreateAsync(request);
+            return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Obtém um comentário por ID
+    /// </summary>
+    [HttpGet("{id}")]
+    public async Task<ActionResult<CommentResponse>> GetById(Guid id)
+    {
+        try
+        {
+            var result = await _commentService.GetByIdAsync(id);
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Obtém todos os comentários
+    /// </summary>
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<CommentResponse>>> GetAll()
+    {
+        try
+        {
+            var result = await _commentService.GetAllAsync();
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Obtém comentários de um ticket específico
+    /// </summary>
+    [HttpGet("ticket/{ticketId}")]
+    public async Task<ActionResult<IEnumerable<CommentResponse>>> GetByTicketId(Guid ticketId)
+    {
+        try
+        {
+            var result = await _commentService.GetByTicketIdAsync(ticketId);
+            return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Atualiza um comentário
+    /// </summary>
+    [HttpPut("{id}")]
+    public async Task<ActionResult<CommentResponse>> Update(Guid id, [FromBody] UpdateCommentRequest request)
+    {
+        try
+        {
+            var result = await _commentService.UpdateAsync(id, request);
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Deleta um comentário
+    /// </summary>
+    [HttpDelete("{id}")]
+    public async Task<ActionResult> Delete(Guid id)
+    {
+        try
+        {
+            var result = await _commentService.DeleteAsync(id);
+            if (!result)
+                return NotFound(new { message = "Comentário não encontrado." });
+
+            return NoContent();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+        }
+    }
+}

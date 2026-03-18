@@ -26,24 +26,24 @@ public class TicketController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<TicketResponse>> Create([FromBody] CreateTicketRequest request)
     {
+        // TODO: Validar o modelo de entrada usando Data Annotations ou FluentValidation ao invés de fazer a validação manualmente no serviço.
+        // Isso simplificaria o código e garantiria que as regras de validação sejam aplicadas consistentemente.
+        // Também é necessário adicionar a validação de que o usuário existe antes de tentar criar um ticket para ele, para evitar erros de referência a usuários inexistentes.
+        // Para isso é necessário pegar através do token enviado na requisição o ID do usuário e nome e validar se ele existe no banco de dados antes de criar o ticket.
         try
         {
             var result = await _ticketService.CreateAsync(request);
             return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
-        }
-        catch (ArgumentException ex)
+        } catch (ArgumentException ex)
         {
             return BadRequest(new { message = ex.Message });
-        }
-        catch (InvalidOperationException ex)
+        } catch (InvalidOperationException ex)
         {
             return Conflict(new { message = ex.Message });
-        }
-        catch (KeyNotFoundException ex)
+        } catch (KeyNotFoundException ex)
         {
             return NotFound(new { message = ex.Message });
-        }
-        catch (Exception ex)
+        } catch (Exception ex)
         {
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
         }

@@ -53,7 +53,7 @@
          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
          user_id UUID NOT NULL,
          ticket_id UUID NOT NULL,
-         name TEXT NOT NULL,
+         content TEXT NOT NULL,
          created_at TIMESTAMP NOT NULL DEFAULT NOW(),
          updated_at TIMESTAMP,
          FOREIGN KEY (user_id) REFERENCES tb_user(id) ON DELETE CASCADE,

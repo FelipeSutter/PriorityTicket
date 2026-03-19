@@ -12,6 +12,7 @@ public interface ITicketService
     Task<IEnumerable<TicketResponse>> GetAllAsync();
     Task<IEnumerable<TicketResponse>> GetByUserIdAsync(Guid userId);
     Task<TicketResponse> UpdateAsync(Guid id, UpdateTicketRequest request);
+    Task<TicketResponse> PrioritizeTicketAsync(TicketResponse ticketResponse);
     Task<TicketResponse> ReprioritizeAsync(Guid ticketId);
     Task<bool> DeleteAsync(Guid id);
 }

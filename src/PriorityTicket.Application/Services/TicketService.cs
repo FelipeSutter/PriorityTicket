@@ -14,22 +14,25 @@ public class TicketService : ITicketService
     private readonly ITicketVariableRepository _ticketVariableRepository;
     private readonly IVariableRepository _variableRepository;
     private readonly IPrioritizationService _prioritizationService;
+    private readonly ITicketPrioritizationQueue _prioritizationQueue;
 
     public TicketService(
         ITicketRepository ticketRepository,
         ITicketVariableRepository ticketVariableRepository,
         IVariableRepository variableRepository,
-        IPrioritizationService prioritizationService
+        IPrioritizationService prioritizationService,
+        ITicketPrioritizationQueue prioritizationQueue
     )
     {
         _ticketRepository = ticketRepository ?? throw new ArgumentNullException(nameof(ticketRepository));
         _ticketVariableRepository = ticketVariableRepository ?? throw new ArgumentNullException(nameof(ticketVariableRepository));
         _variableRepository = variableRepository ?? throw new ArgumentNullException(nameof(variableRepository));
         _prioritizationService = prioritizationService ?? throw new ArgumentNullException(nameof(prioritizationService));
+        _prioritizationQueue = prioritizationQueue ?? throw new ArgumentNullException(nameof(prioritizationQueue));
     }
 
     /// <summary>
-    /// Cria um novo ticket com variáveis associadas (com transação e rollback em caso de erro)
+    /// Cria um novo ticket com variáveis associadas (retorna imediatamente, priorização é assíncrona)
     /// </summary>
     public async Task<TicketResponse> CreateAsync(CreateTicketRequest request)
     {
@@ -56,9 +59,7 @@ public class TicketService : ITicketService
 
         try
         {
-            // Cria o ticket (com status PendingPrioritization e priorityLevel NotPrioritized)
-            // Aqui depois vai ficar o envio para a fila como pendente de priorização e o processamento assíncrono vai calcular a prioridade e atualizar o ticket
-            // Através do worker / HostedService que vai consumir a fila e processar os tickets pendentes
+            // Cria o ticket com status PendingPrioritization
             var ticketResponse = await _ticketRepository.CreateAsync(request);
 
             try
@@ -77,23 +78,13 @@ public class TicketService : ITicketService
                 // Cria todas as variáveis do ticket em uma única operação
                 await _ticketVariableRepository.CreateBatchAsync(ticketVariablesToCreate);
 
-                // Prepara dados para calcular o score usando lista de tuplas
-                var priorityVariables = ticketVariablesToCreate
-                    .Select(tv => (value: (decimal)tv.Value, weight: tv.Weight))
-                    .ToList();
+                // Retorna o ticket com status PendingPrioritization
+                var pendingTicket = await _ticketRepository.GetByIdAsync(ticketResponse.Id);
 
-                // Calcula o score de prioridade usando o serviço de priorização
-                var priorityScore = _prioritizationService.CalculatePriorityScore(priorityVariables);
+                // Enfileira o ticket para priorização assíncrona
+                _ = _prioritizationQueue.EnqueueAsync(pendingTicket);
 
-                // Obtém o nível de prioridade baseado no score
-                var priorityLevel = _prioritizationService.GetPriorityLevel(priorityScore);
-
-                // Atualiza o ticket com a prioridade calculada e muda o status para Open
-                await _ticketRepository.UpdatePriorityAsync(ticketResponse.Id, priorityLevel, priorityScore, StatusEnum.Open);
-
-                // Recarrega o ticket com as informações atualizadas
-                var finalTicket = await _ticketRepository.GetByIdAsync(ticketResponse.Id);
-                return finalTicket!;
+                return pendingTicket!;
             }
             catch (Exception ex)
             {
@@ -106,6 +97,43 @@ public class TicketService : ITicketService
         {
             throw new InvalidOperationException("Não foi possível criar o ticket. Por favor, tente novamente.", ex);
         }
+    }
+
+    /// <summary>
+    /// Prioriza um ticket baseado nas suas variáveis
+    /// Este método é chamado pelo serviço hosted de priorização
+    /// </summary>
+    public async Task<TicketResponse> PrioritizeTicketAsync(TicketResponse ticketResponse)
+    {
+
+        // Coleta IDs das variáveis e busca todas de uma vez
+        var variableIds = ticketResponse.Variables.Select(tv => tv.VariableId).Distinct();
+        var variablesDb = (await _variableRepository.GetByIdListAsync(variableIds)).ToDictionary(v => v.Id);
+
+        // Prepara dados para calcular o score
+        var priorityVariables = ticketResponse.Variables
+            .Select(ticketVar =>
+            {
+                var weightToUse = variablesDb.TryGetValue(ticketVar.VariableId, out var variable)
+                    ? variable.Weight
+                    : ticketVar.WeightApplied;
+
+                return (value: (decimal)ticketVar.Value, weight: weightToUse);
+            })
+            .ToList();
+
+        // Calcula o score de prioridade
+        var priorityScore = _prioritizationService.CalculatePriorityScore(priorityVariables);
+
+        // Obtém o nível de prioridade baseado no score
+        var priorityLevel = _prioritizationService.GetPriorityLevel(priorityScore);
+
+        // Atualiza o ticket com a prioridade calculada e muda o status para Open
+        await _ticketRepository.UpdatePriorityAsync(ticketResponse.Id, priorityLevel, priorityScore, StatusEnum.Open);
+
+        // Recarrega e retorna o ticket com as informações atualizadas
+        var prioritizedTicket = await _ticketRepository.GetByIdAsync(ticketResponse.Id);
+        return prioritizedTicket!;
     }
 
     /// <summary>

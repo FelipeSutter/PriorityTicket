@@ -2,6 +2,7 @@ namespace PriorityTicket.API.Controllers;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using PriorityTicket.API.Validation;
 using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Services;
 
@@ -14,10 +15,14 @@ using PriorityTicket.Domain.Interfaces.Services;
 public class VariableController : ControllerBase
 {
     private readonly IVariableService _variableService;
+    private readonly VariableValidator _variableValidator;
+    private readonly UpdateVariableValidator _updateVariableValidator;
 
     public VariableController(IVariableService variableService)
     {
         _variableService = variableService ?? throw new ArgumentNullException(nameof(variableService));
+        _variableValidator = new VariableValidator();
+        _updateVariableValidator = new UpdateVariableValidator();
     }
 
     /// <summary>
@@ -27,6 +32,18 @@ public class VariableController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult<VariableResponse>> Create([FromBody] CreateVariableRequest request)
     {
+        // Valida o request usando FluentValidation
+        var validationResult = await _variableValidator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            return BadRequest(new
+            {
+                message = "Validação falhou.",
+                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
+                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
+            });
+        }
+
         try
         {
             var result = await _variableService.CreateAsync(request);
@@ -95,6 +112,18 @@ public class VariableController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult<VariableResponse>> Update(Guid id, [FromBody] UpdateVariableRequest request)
     {
+        // Valida o request usando FluentValidation
+        var validationResult = await _updateVariableValidator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            return BadRequest(new
+            {
+                message = "Validação falhou.",
+                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
+                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
+            });
+        }
+
         try
         {
             var result = await _variableService.UpdateAsync(id, request);

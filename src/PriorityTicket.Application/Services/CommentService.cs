@@ -29,16 +29,6 @@ public class CommentService : ICommentService
     /// </summary>
     public async Task<CommentResponse> CreateAsync(CreateCommentRequest request)
     {
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
-
-        if (request.TicketId == Guid.Empty)
-            throw new ArgumentException("TicketId é obrigatório.", nameof(request.TicketId));
-        if (request.UserId == Guid.Empty)
-            throw new ArgumentException("UserId é obrigatório.", nameof(request.UserId));
-        if (string.IsNullOrWhiteSpace(request.Content))
-            throw new ArgumentException("Conteúdo é obrigatório.", nameof(request.Content));
-
         // Valida se o ticket existe
         var ticket = await _ticketRepository.GetByIdAsync(request.TicketId);
         if (ticket == null)
@@ -51,7 +41,6 @@ public class CommentService : ICommentService
 
         // Cria o comentário
         var result = await _commentRepository.CreateAsync(request);
-
         return result;
     }
 
@@ -60,9 +49,6 @@ public class CommentService : ICommentService
     /// </summary>
     public async Task<CommentResponse> GetByIdAsync(Guid id)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-
         var comment = await _commentRepository.GetByIdAsync(id);
         if (comment == null)
             throw new KeyNotFoundException($"Comentário com ID '{id}' não encontrado.");
@@ -84,9 +70,6 @@ public class CommentService : ICommentService
     /// </summary>
     public async Task<IEnumerable<CommentResponse>> GetByTicketIdAsync(Guid ticketId)
     {
-        if (ticketId == Guid.Empty)
-            throw new ArgumentException("TicketId é obrigatório.", nameof(ticketId));
-
         // Valida se o ticket existe
         var ticket = await _ticketRepository.GetByIdAsync(ticketId);
         if (ticket == null)
@@ -101,14 +84,6 @@ public class CommentService : ICommentService
     /// </summary>
     public async Task<CommentResponse> UpdateAsync(Guid id, UpdateCommentRequest request)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
-
-        if (string.IsNullOrWhiteSpace(request.Content))
-            throw new ArgumentException("Conteúdo é obrigatório.", nameof(request.Content));
-
         // Verifica se o comentário existe
         var comment = await _commentRepository.GetByIdAsync(id);
         if (comment == null)
@@ -127,9 +102,6 @@ public class CommentService : ICommentService
     /// </summary>
     public async Task<bool> DeleteAsync(Guid id)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-
         var comment = await _commentRepository.GetByIdAsync(id);
         if (comment == null)
             throw new KeyNotFoundException($"Comentário com ID '{id}' não encontrado.");

@@ -2,6 +2,7 @@ namespace PriorityTicket.API.Controllers;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using PriorityTicket.API.Validation;
 using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Services;
 
@@ -13,10 +14,14 @@ using PriorityTicket.Domain.Interfaces.Services;
 public class UserController : ControllerBase
 {
     private readonly IUserService _userService;
+    private readonly UserValidator _userValidator;
+    private readonly UpdateUserValidator _updateUserValidator;
 
     public UserController(IUserService userService)
     {
         _userService = userService ?? throw new ArgumentNullException(nameof(userService));
+        _userValidator = new UserValidator();
+        _updateUserValidator = new UpdateUserValidator();
     }
 
     /// <summary>
@@ -26,6 +31,18 @@ public class UserController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<UserResponse>> Register([FromBody] CreateUserRequest request)
     {
+        // Valida o request usando FluentValidation
+        var validationResult = await _userValidator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            return BadRequest(new
+            {
+                message = "Validação falhou.",
+                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
+                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
+            });
+        }
+
         try
         {
             var result = await _userService.RegisterAsync(request);
@@ -96,6 +113,18 @@ public class UserController : ControllerBase
     [Authorize]
     public async Task<ActionResult<UserResponse>> Update(Guid id, [FromBody] UpdateUserRequest request)
     {
+        // Valida o request usando FluentValidation
+        var validationResult = await _updateUserValidator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            return BadRequest(new
+            {
+                message = "Validação falhou.",
+                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
+                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
+            });
+        }
+
         try
         {
             var result = await _userService.UpdateAsync(id, request);

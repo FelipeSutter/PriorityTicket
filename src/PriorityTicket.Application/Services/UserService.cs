@@ -7,7 +7,7 @@ using PriorityTicket.Domain.Interfaces.Services;
 /// <summary>
 /// Serviço de aplicação para gerenciar usuários
 /// </summary>
-public class UserService : IUserService // Colocar interface da UserService
+public class UserService : IUserService
 {
     private readonly IUserRepository _userRepository;
     private readonly IPasswordService _passwordService;
@@ -23,23 +23,13 @@ public class UserService : IUserService // Colocar interface da UserService
     /// </summary>
     public async Task<UserResponse> RegisterAsync(CreateUserRequest request)
     {
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
-
-        if (string.IsNullOrWhiteSpace(request.Name))
-            throw new ArgumentException("Nome é obrigatório.", nameof(request.Name));
-        if (string.IsNullOrWhiteSpace(request.Email))
-            throw new ArgumentException("Email é obrigatório.", nameof(request.Email));
-        if (string.IsNullOrWhiteSpace(request.PasswordHash))
-            throw new ArgumentException("Senha é obrigatória.", nameof(request.PasswordHash));
-
         // Verifica se o email já existe
         var emailExists = await _userRepository.EmailExistsAsync(request.Email);
         if (emailExists)
             throw new InvalidOperationException($"Email '{request.Email}' já está em uso.");
 
         // Faz hash da senha
-        request.PasswordHash = _passwordService.HashPassword(request.PasswordHash); // Substitui a senha original pela hash para evitar exposição acidental
+        request.PasswordHash = _passwordService.HashPassword(request.PasswordHash);
 
         // Salva no repositório
         var createdUser = await _userRepository.CreateAsync(request);
@@ -51,9 +41,6 @@ public class UserService : IUserService // Colocar interface da UserService
     /// </summary>
     public async Task<UserResponse> GetByIdAsync(Guid id)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-
         var user = await _userRepository.GetByIdAsync(id);
         if (user == null)
             throw new KeyNotFoundException($"Usuário com ID '{id}' não encontrado.");
@@ -75,11 +62,6 @@ public class UserService : IUserService // Colocar interface da UserService
     /// </summary>
     public async Task<UserResponse> UpdateAsync(Guid id, UpdateUserRequest request)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
-
         // Obtém o usuário existente
         var user = await _userRepository.GetByIdAsync(id);
         if (user == null)
@@ -94,7 +76,7 @@ public class UserService : IUserService // Colocar interface da UserService
         }
 
         // Salva as alterações
-        request.Id = id; // Garante que o ID do request seja o mesmo do usuário a ser atualizado
+        request.Id = id;
         await _userRepository.UpdateAsync(request);
 
         // Atualiza as propriedades
@@ -111,9 +93,6 @@ public class UserService : IUserService // Colocar interface da UserService
     /// </summary>
     public async Task<bool> DeleteAsync(Guid id)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-
         var user = await _userRepository.GetByIdAsync(id);
         if (user == null)
             throw new KeyNotFoundException($"Usuário com ID '{id}' não encontrado.");

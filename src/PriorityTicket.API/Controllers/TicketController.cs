@@ -2,6 +2,7 @@ namespace PriorityTicket.API.Controllers;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using PriorityTicket.API.Validation;
 using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Services;
 
@@ -14,10 +15,14 @@ using PriorityTicket.Domain.Interfaces.Services;
 public class TicketController : ControllerBase
 {
     private readonly ITicketService _ticketService;
+    private readonly TicketValidator _ticketValidator;
+    private readonly UpdateTicketValidator _updateTicketValidator;
 
     public TicketController(ITicketService ticketService)
     {
         _ticketService = ticketService ?? throw new ArgumentNullException(nameof(ticketService));
+        _ticketValidator = new TicketValidator();
+        _updateTicketValidator = new UpdateTicketValidator();
     }
 
     /// <summary>
@@ -26,10 +31,18 @@ public class TicketController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<TicketResponse>> Create([FromBody] CreateTicketRequest request)
     {
-        // TODO: Validar o modelo de entrada usando Data Annotations ou FluentValidation ao invés de fazer a validação manualmente no serviço.
-        // Isso simplificaria o código e garantiria que as regras de validação sejam aplicadas consistentemente.
-        // Também é necessário adicionar a validação de que o usuário existe antes de tentar criar um ticket para ele, para evitar erros de referência a usuários inexistentes.
-        // Para isso é necessário pegar através do token enviado na requisição o ID do usuário e nome e validar se ele existe no banco de dados antes de criar o ticket.
+        // Valida o request usando FluentValidation
+        var validationResult = await _ticketValidator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            return BadRequest(new
+            {
+                message = "Validação falhou.",
+                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
+                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
+            });
+        }
+
         try
         {
             var result = await _ticketService.CreateAsync(request);
@@ -118,6 +131,18 @@ public class TicketController : ControllerBase
     [HttpPut("{id}")]
     public async Task<ActionResult<TicketResponse>> Update(Guid id, [FromBody] UpdateTicketRequest request)
     {
+        // Valida o request usando FluentValidation
+        var validationResult = await _updateTicketValidator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            return BadRequest(new
+            {
+                message = "Validação falhou.",
+                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
+                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
+            });
+        }
+
         try
         {
             var result = await _ticketService.UpdateAsync(id, request);

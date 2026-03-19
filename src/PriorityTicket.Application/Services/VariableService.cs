@@ -21,23 +21,12 @@ public class VariableService : IVariableService
     /// </summary>
     public async Task<VariableResponse> CreateAsync(CreateVariableRequest request)
     {
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
-
-        if (string.IsNullOrWhiteSpace(request.Name))
-            throw new ArgumentException("Nome é obrigatório.", nameof(request.Name));
-        if (string.IsNullOrWhiteSpace(request.Description))
-            throw new ArgumentException("Descrição é obrigatória.", nameof(request.Description));
-        if (request.Weight <= 0 || request.Weight > 1)
-            throw new ArgumentException("Peso deve estar entre 0 e 1.", nameof(request.Weight));
-
         // Verifica se o nome já existe
         var nameExists = await _variableRepository.NameExistsAsync(request.Name);
         if (nameExists)
             throw new InvalidOperationException($"Variável com nome '{request.Name}' já existe.");
 
         var result = await _variableRepository.CreateAsync(request);
-
         return result;
     }
 
@@ -46,9 +35,6 @@ public class VariableService : IVariableService
     /// </summary>
     public async Task<VariableResponse> GetByIdAsync(Guid id)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-
         var variable = await _variableRepository.GetByIdAsync(id);
         if (variable == null)
             throw new KeyNotFoundException($"Variável com ID '{id}' não encontrada.");
@@ -70,18 +56,6 @@ public class VariableService : IVariableService
     /// </summary>
     public async Task<VariableResponse> UpdateAsync(Guid id, UpdateVariableRequest request)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
-
-        if (string.IsNullOrWhiteSpace(request.Name))
-            throw new ArgumentException("Nome é obrigatório.", nameof(request.Name));
-        if (string.IsNullOrWhiteSpace(request.Description))
-            throw new ArgumentException("Descrição é obrigatória.", nameof(request.Description));
-        if (request.Weight <= 0 || request.Weight > 1)
-            throw new ArgumentException("Peso deve estar entre 0 e 1.", nameof(request.Weight));
-
         // Obtém a variável existente
         var variable = await _variableRepository.GetByIdAsync(id);
         if (variable == null)
@@ -108,9 +82,6 @@ public class VariableService : IVariableService
     /// </summary>
     public async Task<bool> DeleteAsync(Guid id)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-
         var variable = await _variableRepository.GetByIdAsync(id);
         if (variable == null)
             throw new KeyNotFoundException($"Variável com ID '{id}' não encontrada.");

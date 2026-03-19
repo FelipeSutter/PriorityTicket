@@ -33,31 +33,8 @@ public class TicketService : ITicketService
     /// </summary>
     public async Task<TicketResponse> CreateAsync(CreateTicketRequest request)
     {
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
-
-        if (string.IsNullOrWhiteSpace(request.Name))
-            throw new ArgumentException("Nome é obrigatório.", nameof(request.Name));
-        if (string.IsNullOrWhiteSpace(request.Description))
-            throw new ArgumentException("Descrição é obrigatória.", nameof(request.Description));
-        if (request.UserId == Guid.Empty)
-            throw new ArgumentException("UserId é obrigatório.", nameof(request.UserId));
-        if (request.Variables == null || request.Variables.Count == 0)
-            throw new ArgumentException("Pelo menos uma variável é obrigatória.", nameof(request.Variables));
-
-        // Valida IDs das variáveis e coleta seus IDs únicos
-        var variableIds = new HashSet<Guid>();
-        foreach (var ticketVar in request.Variables)
-        {
-            if (ticketVar.VariableId == Guid.Empty)
-                throw new ArgumentException("VariableId é obrigatório.", nameof(ticketVar.VariableId));
-            if (ticketVar.Value < 1 || ticketVar.Value > 5)
-                throw new ArgumentException("Valor deve estar entre 1 e 5.", nameof(ticketVar.Value));
-
-            variableIds.Add(ticketVar.VariableId);
-        }
-
         // Busca todas as variáveis de uma vez
+        var variableIds = request.Variables.Select(tv => tv.VariableId).ToHashSet();
         var variablesDb = (await _variableRepository.GetByIdListAsync(variableIds)).ToDictionary(v => v.Id);
 
         // Valida se todas as variáveis existem e monta dicionário de pesos
@@ -136,9 +113,6 @@ public class TicketService : ITicketService
     /// </summary>
     public async Task<TicketResponse> GetByIdAsync(Guid id)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-
         var ticket = await _ticketRepository.GetByIdAsync(id);
         if (ticket == null)
             throw new KeyNotFoundException($"Ticket com ID '{id}' não encontrado.");
@@ -160,9 +134,6 @@ public class TicketService : ITicketService
     /// </summary>
     public async Task<IEnumerable<TicketResponse>> GetByUserIdAsync(Guid userId)
     {
-        if (userId == Guid.Empty)
-            throw new ArgumentException("UserId é obrigatório.", nameof(userId));
-
         var tickets = await _ticketRepository.GetByUserIdAsync(userId);
         return tickets;
     }
@@ -172,16 +143,6 @@ public class TicketService : ITicketService
     /// </summary>
     public async Task<TicketResponse> UpdateAsync(Guid id, UpdateTicketRequest request)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
-
-        if (string.IsNullOrWhiteSpace(request.Name))
-            throw new ArgumentException("Nome é obrigatório.", nameof(request.Name));
-        if (string.IsNullOrWhiteSpace(request.Description))
-            throw new ArgumentException("Descrição é obrigatória.", nameof(request.Description));
-
         // Verifica se o ticket existe
         var ticket = await _ticketRepository.GetByIdAsync(id);
         if (ticket == null)
@@ -200,9 +161,6 @@ public class TicketService : ITicketService
     /// </summary>
     public async Task<TicketResponse> ReprioritizeAsync(Guid ticketId)
     {
-        if (ticketId == Guid.Empty)
-            throw new ArgumentException("TicketId é obrigatório.", nameof(ticketId));
-
         // Obtém o ticket
         var ticket = await _ticketRepository.GetByIdAsync(ticketId);
         if (ticket == null)
@@ -246,9 +204,6 @@ public class TicketService : ITicketService
     /// </summary>
     public async Task<bool> DeleteAsync(Guid id)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-
         var ticket = await _ticketRepository.GetByIdAsync(id);
         if (ticket == null)
             throw new KeyNotFoundException($"Ticket com ID '{id}' não encontrado.");

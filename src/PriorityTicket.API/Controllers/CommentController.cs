@@ -2,6 +2,7 @@ namespace PriorityTicket.API.Controllers;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using PriorityTicket.API.Validation;
 using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Services;
 
@@ -14,10 +15,14 @@ using PriorityTicket.Domain.Interfaces.Services;
 public class CommentController : ControllerBase
 {
     private readonly ICommentService _commentService;
+    private readonly CommentValidator _commentValidator;
+    private readonly UpdateCommentValidator _updateCommentValidator;
 
     public CommentController(ICommentService commentService)
     {
         _commentService = commentService ?? throw new ArgumentNullException(nameof(commentService));
+        _commentValidator = new CommentValidator();
+        _updateCommentValidator = new UpdateCommentValidator();
     }
 
     /// <summary>
@@ -26,6 +31,18 @@ public class CommentController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<CommentResponse>> Create([FromBody] CreateCommentRequest request)
     {
+        // Valida o request usando FluentValidation
+        var validationResult = await _commentValidator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            return BadRequest(new
+            {
+                message = "Validação falhou.",
+                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
+                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
+            });
+        }
+
         try
         {
             var result = await _commentService.CreateAsync(request);
@@ -118,6 +135,18 @@ public class CommentController : ControllerBase
     [HttpPut("{id}")]
     public async Task<ActionResult<CommentResponse>> Update(Guid id, [FromBody] UpdateCommentRequest request)
     {
+        // Valida o request usando FluentValidation
+        var validationResult = await _updateCommentValidator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            return BadRequest(new
+            {
+                message = "Validação falhou.",
+                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
+                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
+            });
+        }
+
         try
         {
             var result = await _commentService.UpdateAsync(id, request);

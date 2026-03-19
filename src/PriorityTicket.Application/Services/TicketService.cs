@@ -81,8 +81,7 @@ public class TicketService : ITicketService
                 // Retorna o ticket com status PendingPrioritization
                 var pendingTicket = await _ticketRepository.GetByIdAsync(ticketResponse.Id);
 
-                // Enfileira o ticket para priorização assíncrona
-                _ = _prioritizationQueue.EnqueueAsync(pendingTicket);
+                SendToQueue(pendingTicket!);
 
                 return pendingTicket!;
             }
@@ -237,5 +236,13 @@ public class TicketService : ITicketService
             throw new KeyNotFoundException($"Ticket com ID '{id}' não encontrado.");
 
         return await _ticketRepository.DeleteAsync(id);
+    }
+
+    private async Task SendToQueue(TicketResponse ticketResponse)
+    {
+        TaskFactory taskFactory = new();
+
+        void prioritizationTask() => _prioritizationQueue.EnqueueAsync(ticketResponse!);
+        taskFactory.StartNew(prioritizationTask);
     }
 }

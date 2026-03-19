@@ -12,8 +12,8 @@ public static class CommentQueries
     {
         var sb = new StringBuilder();
 
-        sb.Append("INSERT INTO priority_ticket.tb_comment (ticket_id, user_id, content, created_at, updated_at) VALUES");
-        sb.Append($"('{request.TicketId}', '{request.UserId}', '{request.Content}', '{DateTime.Now}', '{DateTime.Now}')");
+        sb.AppendLine("INSERT INTO priority_ticket.tb_comments (ticket_id, user_id, content, created_at, updated_at) VALUES");
+        sb.AppendLine($"('{request.TicketId}', '{request.UserId}', '{request.Content}', '{DateTime.Now}', '{DateTime.Now}')");
         sb.Append("RETURNING *;");
 
         var query = sb.ToString();
@@ -25,7 +25,7 @@ public static class CommentQueries
     {
         var sb = new StringBuilder();
 
-        sb.AppendLine("UPDATE priority_ticket.tb_comment");
+        sb.AppendLine("UPDATE priority_ticket.tb_comments");
         sb.AppendLine($"SET content = '{request.Content}', updated_at = '{DateTime.Now}'");
         sb.AppendLine($"WHERE id = '{request.Id}'");
         sb.AppendLine("RETURNING *;");
@@ -40,7 +40,7 @@ public static class CommentQueries
         return $@"
             SELECT 
                 c.id, c.ticket_id, c.user_id, u.name as user_name, c.content, c.created_at, c.updated_at
-            FROM priority_ticket.tb_comment c
+            FROM priority_ticket.tb_comments c
             INNER JOIN priority_ticket.tb_user u ON c.user_id = u.id
             WHERE c.id = @Id;";
     }
@@ -50,7 +50,7 @@ public static class CommentQueries
         return $@"
             SELECT 
                 c.id, c.ticket_id, c.user_id, u.name as user_name, c.content, c.created_at, c.updated_at
-            FROM priority_ticket.tb_comment c
+            FROM priority_ticket.tb_comments c
             INNER JOIN priority_ticket.tb_user u ON c.user_id = u.id
             ORDER BY c.created_at DESC;";
     }
@@ -60,7 +60,7 @@ public static class CommentQueries
         return $@"
             SELECT 
                 c.id, c.ticket_id, c.user_id, u.name as user_name, c.content, c.created_at, c.updated_at
-            FROM priority_ticket.tb_comment c
+            FROM priority_ticket.tb_comments c
             INNER JOIN priority_ticket.tb_user u ON c.user_id = u.id
             WHERE c.ticket_id = @TicketId
             ORDER BY c.created_at DESC;";
@@ -69,7 +69,7 @@ public static class CommentQueries
     public static string DeleteById()
     {
         return $@"
-            DELETE FROM priority_ticket.tb_comment
+            DELETE FROM priority_ticket.tb_comments
             WHERE id = @Id;";
     }
 }

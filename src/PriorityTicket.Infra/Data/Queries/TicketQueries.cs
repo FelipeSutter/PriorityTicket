@@ -27,7 +27,7 @@ public static class TicketQueries
         var sb = new StringBuilder();
 
         sb.AppendLine("UPDATE priority_ticket.tb_ticket");
-        sb.AppendLine($"SET name = '{request.Name}', description = '{request.Description}', updated_at = '{DateTime.Now}'");
+        sb.AppendLine($"SET name = '{request.Name}', description = '{request.Description}', status = '{request.Status}', user_updated_id = '{request.UserId}', updated_at = '{DateTime.Now}'");
         sb.AppendLine($"WHERE id = '{request.Id}'");
         sb.AppendLine("RETURNING *;");
 
@@ -40,7 +40,7 @@ public static class TicketQueries
     {
         return $@"
             SELECT 
-                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, updated_by
+                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
             FROM priority_ticket.tb_ticket
             WHERE id = @Id;";
     }
@@ -49,7 +49,7 @@ public static class TicketQueries
     {
         return $@"
             SELECT 
-                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, updated_by
+                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
             FROM priority_ticket.tb_ticket
             ORDER BY priority_level DESC, created_at DESC;";
     }
@@ -58,7 +58,7 @@ public static class TicketQueries
     {
         return $@"
             SELECT 
-                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, updated_by
+                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
             FROM priority_ticket.tb_ticket
             WHERE user_id = @UserId
             ORDER BY created_at DESC;";
@@ -68,7 +68,7 @@ public static class TicketQueries
     {
         return $@"
             SELECT 
-                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, updated_by
+                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
             FROM priority_ticket.tb_ticket
             WHERE id = ANY(@Ids);";
     }
@@ -77,7 +77,7 @@ public static class TicketQueries
     {
         return $@"
             UPDATE priority_ticket.tb_ticket
-            SET status = @Status, updated_at = @UpdatedAt, updated_by = @UpdatedBy
+            SET status = @Status, updated_at = @UpdatedAt, user_updated_id = @UserUpdatedId
             WHERE id = @Id;";
     }
 

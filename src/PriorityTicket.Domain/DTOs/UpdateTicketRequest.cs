@@ -10,4 +10,9 @@ public class UpdateTicketRequest : TicketBase
 {
     [JsonIgnore]
     public Guid Id { get; set; }
+
+    [JsonIgnore]
+    public Guid UserId { get; set; }
+    public int Status { get; set; }
+
 }

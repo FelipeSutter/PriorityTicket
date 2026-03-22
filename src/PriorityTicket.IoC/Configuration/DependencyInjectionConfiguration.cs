@@ -24,6 +24,10 @@ public static class DependencyInjectionConfiguration
         services.AddScoped<IPasswordService, PasswordService>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IPrioritizationService, PrioritizationService>();
+        services.AddScoped<ITokenContextService, TokenContextService>();
+
+        // Infrastructure Services
+        services.AddHttpContextAccessor();
 
         // Queue Services
         services.AddSingleton<ITicketPrioritizationQueue>(_ => new DefaultTicketPrioritizationQueue(capacity: 1000));
@@ -34,6 +38,7 @@ public static class DependencyInjectionConfiguration
         services.AddScoped<ITicketRepository, TicketRepository>();
         services.AddScoped<ITicketVariableRepository, TicketVariableRepository>();
         services.AddScoped<ICommentRepository, CommentRepository>();
+        services.AddScoped<ITicketStatusLogRepository, TicketStatusLogRepository>();
 
         // Hosted Services
         services.AddHostedService<TicketPrioritizationHostedService>();

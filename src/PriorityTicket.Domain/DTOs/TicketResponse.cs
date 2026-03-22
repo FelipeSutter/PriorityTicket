@@ -15,6 +15,6 @@ public class TicketResponse : TicketBase
     public decimal? PriorityScore { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
-    public string? UpdatedBy { get; set; }
+    public Guid? UserUpdatedId { get; set; }
     public List<TicketVariableResponse> Variables { get; set; } = new();
 }

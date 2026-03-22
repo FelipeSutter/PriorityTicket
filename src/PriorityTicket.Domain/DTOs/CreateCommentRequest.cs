@@ -1,4 +1,5 @@
 using PriorityTicket.Domain.Bases;
+using System.Text.Json.Serialization;
 
 namespace PriorityTicket.Domain.DTOs;
 
@@ -8,5 +9,7 @@ namespace PriorityTicket.Domain.DTOs;
 public class CreateCommentRequest : CommentBase
 {
     public Guid TicketId { get; set; }
+
+    [JsonIgnore]
     public Guid UserId { get; set; }
 }

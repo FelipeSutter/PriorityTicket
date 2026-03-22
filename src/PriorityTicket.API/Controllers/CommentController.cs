@@ -15,12 +15,14 @@ using PriorityTicket.Domain.Interfaces.Services;
 public class CommentController : ControllerBase
 {
     private readonly ICommentService _commentService;
+    private readonly ITokenContextService _tokenContextService;
     private readonly CommentValidator _commentValidator;
     private readonly UpdateCommentValidator _updateCommentValidator;
 
-    public CommentController(ICommentService commentService)
+    public CommentController(ICommentService commentService, ITokenContextService tokenContextService)
     {
         _commentService = commentService ?? throw new ArgumentNullException(nameof(commentService));
+        _tokenContextService = tokenContextService ?? throw new ArgumentNullException(nameof(tokenContextService));
         _commentValidator = new CommentValidator();
         _updateCommentValidator = new UpdateCommentValidator();
     }
@@ -45,6 +47,10 @@ public class CommentController : ControllerBase
 
         try
         {
+            // Obtém o ID do usuário do token
+            var userId = _tokenContextService.GetUserId();
+            request.UserId = userId;
+
             var result = await _commentService.CreateAsync(request);
             return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
         }

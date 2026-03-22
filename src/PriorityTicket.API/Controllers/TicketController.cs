@@ -15,12 +15,14 @@ using PriorityTicket.Domain.Interfaces.Services;
 public class TicketController : ControllerBase
 {
     private readonly ITicketService _ticketService;
+    private readonly ITokenContextService _tokenContextService;
     private readonly TicketValidator _ticketValidator;
     private readonly UpdateTicketValidator _updateTicketValidator;
 
-    public TicketController(ITicketService ticketService)
+    public TicketController(ITicketService ticketService, ITokenContextService tokenContextService)
     {
         _ticketService = ticketService ?? throw new ArgumentNullException(nameof(ticketService));
+        _tokenContextService = tokenContextService ?? throw new ArgumentNullException(nameof(tokenContextService));
         _ticketValidator = new TicketValidator();
         _updateTicketValidator = new UpdateTicketValidator();
     }
@@ -45,18 +47,26 @@ public class TicketController : ControllerBase
 
         try
         {
+            // Obtém o ID do usuário do token
+            var userId = _tokenContextService.GetUserId();
+            request.UserId = userId;
+
             var result = await _ticketService.CreateAsync(request);
             return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
-        } catch (ArgumentException ex)
+        } 
+        catch (ArgumentException ex)
         {
             return BadRequest(new { message = ex.Message });
-        } catch (InvalidOperationException ex)
+        } 
+        catch (InvalidOperationException ex)
         {
             return Conflict(new { message = ex.Message });
-        } catch (KeyNotFoundException ex)
+        } 
+        catch (KeyNotFoundException ex)
         {
             return NotFound(new { message = ex.Message });
-        } catch (Exception ex)
+        } 
+        catch (Exception ex)
         {
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
         }
@@ -91,6 +101,7 @@ public class TicketController : ControllerBase
     /// Obtém todos os tickets
     /// </summary>
     [HttpGet]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<IEnumerable<TicketResponse>>> GetAll()
     {
         try
@@ -105,13 +116,15 @@ public class TicketController : ControllerBase
     }
 
     /// <summary>
-    /// Obtém tickets de um usuário específico
+    /// Obtém tickets do usuário autenticado
     /// </summary>
-    [HttpGet("user/{userId}")]
-    public async Task<ActionResult<IEnumerable<TicketResponse>>> GetByUserId(Guid userId)
+    [HttpGet("user")]
+    public async Task<ActionResult<IEnumerable<TicketResponse>>> GetByUser()
     {
         try
         {
+            // Obtém o ID do usuário do token
+            var userId = _tokenContextService.GetUserId();
             var result = await _ticketService.GetByUserIdAsync(userId);
             return Ok(result);
         }
@@ -145,6 +158,9 @@ public class TicketController : ControllerBase
 
         try
         {
+            var userId = _tokenContextService.GetUserId();
+            request.UserId = userId;
+
             var result = await _ticketService.UpdateAsync(id, request);
             return Ok(result);
         }

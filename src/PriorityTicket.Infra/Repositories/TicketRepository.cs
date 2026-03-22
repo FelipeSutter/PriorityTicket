@@ -120,14 +120,14 @@ public class TicketRepository : ITicketRepository
     /// <summary>
     /// Atualiza o status de um ticket
     /// </summary>
-    public async Task UpdateStatusAsync(Guid ticketId, StatusEnum status, string? updatedBy = null)
+    public async Task UpdateStatusAsync(Guid ticketId, StatusEnum status, Guid? userUpdatedId = null)
     {
         if (ticketId == Guid.Empty)
             throw new ArgumentException("TicketId é obrigatório.", nameof(ticketId));
 
         await _postgresRepository.UpdateAsync<TicketResponse>(
             TicketQueries.UpdateStatus(),
-            new { Id = ticketId, Status = (int)status, UpdatedAt = DateTime.Now, UpdatedBy = updatedBy }
+            new { Id = ticketId, Status = (int)status, UpdatedAt = DateTime.Now, UserUpdatedId = userUpdatedId }
         );
     }
 

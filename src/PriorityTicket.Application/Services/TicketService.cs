@@ -15,13 +15,15 @@ public class TicketService : ITicketService
     private readonly IVariableRepository _variableRepository;
     private readonly IPrioritizationService _prioritizationService;
     private readonly ITicketPrioritizationQueue _prioritizationQueue;
+    private readonly ITicketStatusLogRepository _ticketStatusLogRepository;
 
     public TicketService(
         ITicketRepository ticketRepository,
         ITicketVariableRepository ticketVariableRepository,
         IVariableRepository variableRepository,
         IPrioritizationService prioritizationService,
-        ITicketPrioritizationQueue prioritizationQueue
+        ITicketPrioritizationQueue prioritizationQueue,
+        ITicketStatusLogRepository ticketStatusLogRepository
     )
     {
         _ticketRepository = ticketRepository ?? throw new ArgumentNullException(nameof(ticketRepository));
@@ -29,6 +31,7 @@ public class TicketService : ITicketService
         _variableRepository = variableRepository ?? throw new ArgumentNullException(nameof(variableRepository));
         _prioritizationService = prioritizationService ?? throw new ArgumentNullException(nameof(prioritizationService));
         _prioritizationQueue = prioritizationQueue ?? throw new ArgumentNullException(nameof(prioritizationQueue));
+        _ticketStatusLogRepository = ticketStatusLogRepository ?? throw new ArgumentNullException(nameof(ticketStatusLogRepository));
     }
 
     /// <summary>
@@ -78,10 +81,17 @@ public class TicketService : ITicketService
                 // Cria todas as variáveis do ticket em uma única operação
                 await _ticketVariableRepository.CreateBatchAsync(ticketVariablesToCreate);
 
+                // Cria log do status inicial
+                await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
+                {
+                    TicketId = ticketResponse.Id,
+                    StatusId = (int)StatusEnum.PendingPrioritization
+                });
+
                 // Retorna o ticket com status PendingPrioritization
                 var pendingTicket = await _ticketRepository.GetByIdAsync(ticketResponse.Id);
 
-                SendToQueue(pendingTicket!);
+                _ = EnqueueTicketForPrioritization(pendingTicket!);
 
                 return pendingTicket!;
             }
@@ -129,6 +139,13 @@ public class TicketService : ITicketService
 
         // Atualiza o ticket com a prioridade calculada e muda o status para Open
         await _ticketRepository.UpdatePriorityAsync(ticketResponse.Id, priorityLevel, priorityScore, StatusEnum.Open);
+
+        // Cria log do novo status
+        await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
+        {
+            TicketId = ticketResponse.Id,
+            StatusId = (int)StatusEnum.Open
+        });
 
         // Recarrega e retorna o ticket com as informações atualizadas
         var prioritizedTicket = await _ticketRepository.GetByIdAsync(ticketResponse.Id);
@@ -178,6 +195,13 @@ public class TicketService : ITicketService
         request.Id = id;
         await _ticketRepository.UpdateAsync(request);
 
+        // Cria log do status atualizado
+        await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
+        {
+            TicketId = id,
+            StatusId = request.Status
+        });
+
         // Retorna o ticket atualizado
         var updatedTicket = await _ticketRepository.GetByIdAsync(id);
         return updatedTicket!;
@@ -221,6 +245,13 @@ public class TicketService : ITicketService
         // Atualiza o ticket com a nova prioridade e muda o status para Reprioritized
         await _ticketRepository.UpdatePriorityAsync(ticketId, newPriorityLevel, newPriorityScore, StatusEnum.Reprioritized);
 
+        // Cria log do novo status
+        await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
+        {
+            TicketId = ticketId,
+            StatusId = (int)StatusEnum.Reprioritized
+        });
+
         // Retorna o ticket repriorizado
         var updatedTicket = await _ticketRepository.GetByIdAsync(ticketId);
         return updatedTicket!;
@@ -238,11 +269,16 @@ public class TicketService : ITicketService
         return await _ticketRepository.DeleteAsync(id);
     }
 
-    private async Task SendToQueue(TicketResponse ticketResponse)
+    private ValueTask EnqueueTicketForPrioritization(TicketResponse ticketResponse)
     {
-        TaskFactory taskFactory = new();
-
-        void prioritizationTask() => _prioritizationQueue.EnqueueAsync(ticketResponse!);
-        taskFactory.StartNew(prioritizationTask);
+        try
+        {
+            return _prioritizationQueue.EnqueueAsync(ticketResponse);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Erro ao enfileirar ticket: {ex.Message}");
+            return default;
+        }
     }
 }

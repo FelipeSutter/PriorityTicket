@@ -10,8 +10,8 @@ public interface ITicketRepository
 {
     Task<TicketResponse> CreateAsync(CreateTicketRequest ticket);
     Task<TicketResponse?> GetByIdAsync(Guid id);
-    Task<IEnumerable<TicketResponse>> GetAllAsync();
-    Task<IEnumerable<TicketResponse>> GetByUserIdAsync(Guid userId);
+    Task<PaginatedResponse<TicketResponse>> GetAllAsync(int page, int pageSize);
+    Task<PaginatedResponse<TicketResponse>> GetByUserIdAsync(Guid userId, int page, int pageSize);
     Task UpdateAsync(UpdateTicketRequest ticket);
     Task UpdateStatusAsync(Guid ticketId, StatusEnum status, Guid? userUpdatedId = null);
     Task UpdatePriorityAsync(Guid ticketId, PriorityLevelEnum priorityLevel, decimal priorityScore, StatusEnum status);

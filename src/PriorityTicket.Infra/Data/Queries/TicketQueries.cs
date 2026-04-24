@@ -95,4 +95,40 @@ public static class TicketQueries
             DELETE FROM priority_ticket.tb_ticket
             WHERE id = @Id;";
     }
+
+    public static string GetAllPaginated()
+    {
+        return $@"
+            SELECT 
+                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
+            FROM priority_ticket.tb_ticket
+            ORDER BY priority_level DESC, created_at DESC
+            LIMIT @PageSize OFFSET @Offset;";
+    }
+
+    public static string GetAllCount()
+    {
+        return $@"
+            SELECT COUNT(*) as total
+            FROM priority_ticket.tb_ticket;";
+    }
+
+    public static string GetByUserIdPaginated()
+    {
+        return $@"
+            SELECT 
+                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
+            FROM priority_ticket.tb_ticket
+            WHERE user_id = @UserId
+            ORDER BY created_at DESC
+            LIMIT @PageSize OFFSET @Offset;";
+    }
+
+    public static string GetByUserIdCount()
+    {
+        return $@"
+            SELECT COUNT(*) as total
+            FROM priority_ticket.tb_ticket
+            WHERE user_id = @UserId;";
+    }
 }

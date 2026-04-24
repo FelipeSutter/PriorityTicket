@@ -61,12 +61,27 @@ public class TicketRepository : ITicketRepository
     /// <summary>
     /// Obtém todos os tickets
     /// </summary>
-    public async Task<IEnumerable<TicketResponse>> GetAllAsync()
+    public async Task<PaginatedResponse<TicketResponse>> GetAllAsync(int page, int pageSize)
     {
-        var result = await _postgresRepository.GetAsync<TicketResponse>(TicketQueries.GetAll());
+        if (page < 1)
+            throw new ArgumentException("Página deve ser maior que 0.", nameof(page));
+        if (pageSize < 1)
+            throw new ArgumentException("PageSize deve ser maior que 0.", nameof(pageSize));
+
+        var offset = (page - 1) * pageSize;
+
+        // Buscar total de registros
+        var countResult = await _postgresRepository.QueryFirstOrDefaultAsync<dynamic>(TicketQueries.GetAllCount());
+        var totalItems = (int) countResult.total;
+
+        // Buscar dados paginados
+        var result = await _postgresRepository.GetAsync<TicketResponse>(
+            TicketQueries.GetAllPaginated(),
+            new { PageSize = pageSize, Offset = offset }
+        );
 
         if (result == null)
-            throw new InvalidOperationException("Falha ao buscar todos os tickets.");
+            throw new InvalidOperationException("Falha ao buscar tickets paginados.");
 
         // Carrega as variáveis para cada ticket
         var ticketList = result.ToList();
@@ -76,24 +91,49 @@ public class TicketRepository : ITicketRepository
             ticket.Variables = variables.ToList();
         }
 
-        return ticketList;
+        var totalPages = (int) Math.Ceiling((double) totalItems / pageSize);
+
+        return new PaginatedResponse<TicketResponse>
+        {
+            Data = ticketList,
+            Page = page,
+            PageSize = pageSize,
+            TotalItems = totalItems,
+            TotalPages = totalPages,
+            HasNextPage = page < totalPages,
+            HasPreviousPage = page > 1
+        };
     }
 
     /// <summary>
     /// Obtém tickets de um usuário
     /// </summary>
-    public async Task<IEnumerable<TicketResponse>> GetByUserIdAsync(Guid userId)
+    public async Task<PaginatedResponse<TicketResponse>> GetByUserIdAsync(Guid userId, int page, int pageSize)
     {
         if (userId == Guid.Empty)
             throw new ArgumentException("UserId é obrigatório.", nameof(userId));
+        if (page < 1)
+            throw new ArgumentException("Página deve ser maior que 0.", nameof(page));
+        if (pageSize < 1)
+            throw new ArgumentException("PageSize deve ser maior que 0.", nameof(pageSize));
 
-        var result = await _postgresRepository.GetAsync<TicketResponse>(
-            TicketQueries.GetByUserId(),
+        var offset = (page - 1) * pageSize;
+
+        // Buscar total de registros para este usuário
+        var countResult = await _postgresRepository.QueryFirstOrDefaultAsync<dynamic>(
+            TicketQueries.GetByUserIdCount(),
             new { UserId = userId }
+        );
+        var totalItems = (int) countResult.total;
+
+        // Buscar dados paginados
+        var result = await _postgresRepository.GetAsync<TicketResponse>(
+            TicketQueries.GetByUserIdPaginated(),
+            new { UserId = userId, PageSize = pageSize, Offset = offset }
         );
 
         if (result == null)
-            throw new InvalidOperationException("Falha ao buscar tickets do usuário.");
+            throw new InvalidOperationException("Falha ao buscar tickets do usuário paginados.");
 
         // Carrega as variáveis para cada ticket
         var ticketList = result.ToList();
@@ -103,7 +143,18 @@ public class TicketRepository : ITicketRepository
             ticket.Variables = variables.ToList();
         }
 
-        return ticketList;
+        var totalPages = (int) Math.Ceiling((double) totalItems / pageSize);
+
+        return new PaginatedResponse<TicketResponse>
+        {
+            Data = ticketList,
+            Page = page,
+            PageSize = pageSize,
+            TotalItems = totalItems,
+            TotalPages = totalPages,
+            HasNextPage = page < totalPages,
+            HasPreviousPage = page > 1
+        };
     }
 
     /// <summary>

@@ -98,16 +98,19 @@ public class TicketController : ControllerBase
     }
 
     /// <summary>
-    /// Obtém todos os tickets
+    /// Obtém todos os tickets com paginação
     /// </summary>
     [HttpGet]
-    [Authorize(Roles = "Admin")]
-    public async Task<ActionResult<IEnumerable<TicketResponse>>> GetAll()
+    public async Task<ActionResult<PaginatedResponse<TicketResponse>>> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 10)
     {
         try
         {
-            var result = await _ticketService.GetAllAsync();
+            var result = await _ticketService.GetAllAsync(page, pageSize);
             return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (Exception ex)
         {
@@ -116,16 +119,16 @@ public class TicketController : ControllerBase
     }
 
     /// <summary>
-    /// Obtém tickets do usuário autenticado
+    /// Obtém tickets do usuário autenticado com paginação
     /// </summary>
     [HttpGet("user")]
-    public async Task<ActionResult<IEnumerable<TicketResponse>>> GetByUser()
+    public async Task<ActionResult<PaginatedResponse<TicketResponse>>> GetByUser([FromQuery] int page = 1, [FromQuery] int pageSize = 10)
     {
         try
         {
             // Obtém o ID do usuário do token
             var userId = _tokenContextService.GetUserId();
-            var result = await _ticketService.GetByUserIdAsync(userId);
+            var result = await _ticketService.GetByUserIdAsync(userId, page, pageSize);
             return Ok(result);
         }
         catch (ArgumentException ex)

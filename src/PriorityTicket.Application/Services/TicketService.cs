@@ -165,21 +165,31 @@ public class TicketService : ITicketService
     }
 
     /// <summary>
-    /// Obtém todos os tickets
+    /// Obtém todos os tickets com paginação
     /// </summary>
-    public async Task<IEnumerable<TicketResponse>> GetAllAsync()
+    public async Task<PaginatedResponse<TicketResponse>> GetAllAsync(int page = 1, int pageSize = 10)
     {
-        var tickets = await _ticketRepository.GetAllAsync();
-        return tickets;
+        if (page < 1)
+            throw new ArgumentException("Página deve ser maior que 0.", nameof(page));
+        if (pageSize < 1)
+            throw new ArgumentException("PageSize deve ser maior que 0.", nameof(pageSize));
+
+        return await _ticketRepository.GetAllAsync(page, pageSize);
     }
 
     /// <summary>
-    /// Obtém tickets de um usuário
+    /// Obtém tickets de um usuário com paginação
     /// </summary>
-    public async Task<IEnumerable<TicketResponse>> GetByUserIdAsync(Guid userId)
+    public async Task<PaginatedResponse<TicketResponse>> GetByUserIdAsync(Guid userId, int page = 1, int pageSize = 10)
     {
-        var tickets = await _ticketRepository.GetByUserIdAsync(userId);
-        return tickets;
+        if (userId == Guid.Empty)
+            throw new ArgumentException("UserId é obrigatório.", nameof(userId));
+        if (page < 1)
+            throw new ArgumentException("Página deve ser maior que 0.", nameof(page));
+        if (pageSize < 1)
+            throw new ArgumentException("PageSize deve ser maior que 0.", nameof(pageSize));
+
+        return await _ticketRepository.GetByUserIdAsync(userId, page, pageSize);
     }
 
     /// <summary>

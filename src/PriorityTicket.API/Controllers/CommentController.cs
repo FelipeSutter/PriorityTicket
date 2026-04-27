@@ -34,6 +34,8 @@ public class CommentController : ControllerBase
     public async Task<ActionResult<CommentResponse>> Create([FromBody] CreateCommentRequest request)
     {
         // Valida o request usando FluentValidation
+        var userId = _tokenContextService.GetUserId();
+        request.UserId = userId;
         var validationResult = await _commentValidator.ValidateAsync(request);
         if (!validationResult.IsValid)
         {
@@ -47,10 +49,6 @@ public class CommentController : ControllerBase
 
         try
         {
-            // Obtém o ID do usuário do token
-            var userId = _tokenContextService.GetUserId();
-            request.UserId = userId;
-
             var result = await _commentService.CreateAsync(request);
             return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
         }

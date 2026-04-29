@@ -12,6 +12,8 @@ public interface IUserRepository
     Task<UserLoginResponse?> GetByEmailAsync(string email);
     Task<IEnumerable<UserResponse>> GetAllAsync();
     Task UpdateAsync(UpdateUserRequest user);
+    Task ChangePasswordAsync(Guid userId, string newPasswordHash);
     Task<bool> DeleteAsync(Guid id);
     Task<bool> EmailExistsAsync(string email);
 }
+

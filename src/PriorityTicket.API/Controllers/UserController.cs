@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using PriorityTicket.API.Validation;
 using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Services;
+using PriorityTicket.Infra.Security;
 
 /// <summary>
 /// Controller para gerenciar usuários
@@ -14,12 +15,14 @@ using PriorityTicket.Domain.Interfaces.Services;
 public class UserController : ControllerBase
 {
     private readonly IUserService _userService;
+    private readonly ITokenContextService _tokenContextService;
     private readonly UserValidator _userValidator;
     private readonly UpdateUserValidator _updateUserValidator;
 
-    public UserController(IUserService userService)
+    public UserController(IUserService userService, ITokenContextService tokenContextService)
     {
         _userService = userService ?? throw new ArgumentNullException(nameof(userService));
+        _tokenContextService = tokenContextService ?? throw new ArgumentNullException(nameof(tokenContextService));
         _userValidator = new UserValidator();
         _updateUserValidator = new UpdateUserValidator();
     }
@@ -127,6 +130,10 @@ public class UserController : ControllerBase
 
         try
         {
+            // Obtém o ID do usuário do token
+            var userId = _tokenContextService.GetUserId();
+            request.Id = userId;
+
             var result = await _userService.UpdateAsync(id, request);
             return Ok(result);
         }
@@ -170,6 +177,53 @@ public class UserController : ControllerBase
         catch (ArgumentException ex)
         {
             return BadRequest(new { message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Altera a senha do usuário autenticado
+    /// </summary>
+    [HttpPut("change-password")]
+    [Authorize]
+    public async Task<ActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
+    {
+        // Cria validador e valida o request
+        var validator = new ChangePasswordValidator();
+        var validationResult = await validator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            return BadRequest(new
+            {
+                message = "Validação falhou.",
+                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
+                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
+            });
+        }
+
+        try
+        {
+            // Obtém o ID do usuário do token
+            var userId = _tokenContextService.GetUserId();
+
+            // Altera a senha
+            await _userService.ChangePasswordAsync(userId, request);
+            return Ok(new { message = "Senha alterada com sucesso." });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
         }
         catch (Exception ex)
         {

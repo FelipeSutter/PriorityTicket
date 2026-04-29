@@ -99,4 +99,29 @@ public class UserService : IUserService
 
         return await _userRepository.DeleteAsync(id);
     }
+
+    /// <summary>
+    /// Altera a senha de um usuário
+    /// </summary>
+    public async Task ChangePasswordAsync(Guid userId, ChangePasswordRequest request)
+    {
+        if (request == null)
+            throw new ArgumentNullException(nameof(request));
+
+        // Obtém o usuário
+        var userLogin = await _userRepository.GetByEmailAsync((await _userRepository.GetByIdAsync(userId)).Email);
+        if (userLogin == null)
+            throw new KeyNotFoundException($"Usuário com ID '{userId}' não encontrado.");
+
+        // Valida a senha atual
+        var isPasswordValid = _passwordService.VerifyPassword(request.CurrentPassword, userLogin.PasswordHash);
+        if (!isPasswordValid)
+            throw new InvalidOperationException("Senha atual inválida.");
+
+        // Faz hash da nova senha
+        var newPasswordHash = _passwordService.HashPassword(request.NewPassword);
+
+        // Atualiza a senha
+        await _userRepository.ChangePasswordAsync(userId, newPasswordHash);
+    }
 }

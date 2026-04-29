@@ -73,4 +73,12 @@ public static class UserQueries
             WHERE email = @Email;";
     }
 
+    public static string ChangePassword()
+    {
+        return $@"
+            UPDATE priority_ticket.tb_user
+            SET password_hash = @NewPasswordHash, updated_at = '{DateTime.Now}'
+            WHERE id = @Id
+            RETURNING *;";
+    }
 }

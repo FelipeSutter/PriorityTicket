@@ -98,4 +98,23 @@ public class UserRepository : IUserRepository
         var result = await _postgresRepository.QueryFirstOrDefaultAsync<int>(UserQueries.GetEmailExistence(), new { Email = email });
         return result > 0;
     }
+
+    /// <summary>
+    /// Altera a senha de um usuário
+    /// </summary>
+    public async Task ChangePasswordAsync(Guid userId, string newPasswordHash)
+    {
+        if (userId == Guid.Empty)
+            throw new ArgumentException("UserId é obrigatório.", nameof(userId));
+        if (string.IsNullOrWhiteSpace(newPasswordHash))
+            throw new ArgumentException("Senha é obrigatória.", nameof(newPasswordHash));
+
+        var result = await _postgresRepository.QueryFirstOrDefaultAsync<UserResponse>(
+            UserQueries.ChangePassword(),
+            new { Id = userId, NewPasswordHash = newPasswordHash }
+        );
+
+        if (result == null)
+            throw new InvalidOperationException("Falha ao alterar senha do usuário.");
+    }
 }

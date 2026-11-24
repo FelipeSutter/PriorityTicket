@@ -11,6 +11,7 @@
 --   5. Carga da tabela tb_status (ids 0..6) e do administrador inicial
 -- =====================================================================
 
+SET client_encoding = 'UTF8';
 SET search_path TO priority_ticket;
 
 -- Remove todas as FKs de uma coluna (os nomes gerados automaticamente podem variar)

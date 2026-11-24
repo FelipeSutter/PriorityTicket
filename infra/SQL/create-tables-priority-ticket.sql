@@ -11,6 +11,7 @@
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 CREATE SCHEMA IF NOT EXISTS priority_ticket;
+SET client_encoding = 'UTF8';
 SET search_path TO priority_ticket;
 
 -- ---------------------------------------------------------------------

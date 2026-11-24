@@ -1,9 +1,9 @@
-using PriorityTicket.Domain.DTOs;
+﻿using PriorityTicket.Domain.DTOs;
 
 namespace PriorityTicket.Domain.Interfaces.Repositories;
 
 /// <summary>
-/// Contrato para o reposit�rio de vari�veis
+/// Repositório de variáveis. Todas as consultas consideram apenas variáveis ativas (deleted_at nulo).
 /// </summary>
 public interface IVariableRepository
 {
@@ -12,6 +12,15 @@ public interface IVariableRepository
     Task<IEnumerable<VariableResponse>> GetAllAsync();
     Task<IEnumerable<VariableResponse>> GetByIdListAsync(IEnumerable<Guid> ids);
     Task UpdateAsync(UpdateVariableRequest variable);
+
+    /// <summary>
+    /// Exclusão lógica (preenche deleted_at). A variável continua nos chamados já criados.
+    /// </summary>
     Task<bool> DeleteAsync(Guid id);
-    Task<bool> NameExistsAsync(string name);
+    Task<bool> NameExistsAsync(string name, Guid? ignoreId = null);
+
+    /// <summary>
+    /// Soma dos pesos das variáveis ativas, opcionalmente ignorando uma variável (edição)
+    /// </summary>
+    Task<decimal> GetActiveWeightSumAsync(Guid? ignoreId = null);
 }

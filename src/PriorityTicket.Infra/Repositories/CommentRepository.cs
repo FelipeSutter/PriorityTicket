@@ -1,11 +1,11 @@
-using PriorityTicket.Domain.DTOs;
+ï»¿using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Infra.Data.Queries;
 
 namespace PriorityTicket.Infra.Repositories;
 
 /// <summary>
-/// Repositório de comentários usando Dapper
+/// RepositÃ³rio de comentÃ¡rios usando Dapper. Retorna null quando o registro nÃ£o existe.
 /// </summary>
 public class CommentRepository : ICommentRepository
 {
@@ -16,79 +16,36 @@ public class CommentRepository : ICommentRepository
         _postgresRepository = postgresRepository ?? throw new ArgumentNullException(nameof(postgresRepository));
     }
 
-    /// <summary>
-    /// Cria um novo comentário
-    /// </summary>
     public async Task<CommentResponse> CreateAsync(CreateCommentRequest comment)
     {
-        if (comment == null)
-            throw new ArgumentNullException(nameof(comment));
+        ArgumentNullException.ThrowIfNull(comment);
 
-        var result = await _postgresRepository.QueryFirstOrDefaultAsync<CommentResponse>(comment.CreateComment());
+        var id = await _postgresRepository.QueryFirstOrDefaultAsync<Guid>(CommentQueries.Create, new
+        {
+            comment.TicketId,
+            comment.UserId,
+            comment.Content
+        });
 
-        return result ?? throw new InvalidOperationException("Falha ao criar comentário.");
+        return (id == Guid.Empty ? null : await GetByIdAsync(id))
+            ?? throw new InvalidOperationException("Falha ao criar comentÃ¡rio.");
     }
 
-    /// <summary>
-    /// Obtém um comentário por ID
-    /// </summary>
-    public async Task<CommentResponse?> GetByIdAsync(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
+    public Task<CommentResponse?> GetByIdAsync(Guid id)
+        => _postgresRepository.QueryFirstOrDefaultAsync<CommentResponse>(CommentQueries.GetById, new { Id = id });
 
-        var result = await _postgresRepository.QueryFirstOrDefaultAsync<CommentResponse>(CommentQueries.GetById(), new { Id = id });
+    public Task<IEnumerable<CommentResponse>> GetAllAsync()
+        => _postgresRepository.GetAsync<CommentResponse>(CommentQueries.GetAll);
 
-        return result ?? throw new InvalidOperationException("Falha ao buscar comentário por ID.");
-    }
+    public Task<IEnumerable<CommentResponse>> GetByTicketIdAsync(Guid ticketId)
+        => _postgresRepository.GetAsync<CommentResponse>(CommentQueries.GetByTicketId, new { TicketId = ticketId });
 
-    /// <summary>
-    /// Obtém todos os comentários
-    /// </summary>
-    public async Task<IEnumerable<CommentResponse>> GetAllAsync()
-    {
-        var result = await _postgresRepository.GetAsync<CommentResponse>(CommentQueries.GetAll());
-
-        return result ?? throw new InvalidOperationException("Falha ao buscar todos os comentários.");
-    }
-
-    /// <summary>
-    /// Obtém comentários de um ticket
-    /// </summary>
-    public async Task<IEnumerable<CommentResponse>> GetByTicketIdAsync(Guid ticketId)
-    {
-        if (ticketId == Guid.Empty)
-            throw new ArgumentException("TicketId é obrigatório.", nameof(ticketId));
-
-        var result = await _postgresRepository.GetAsync<CommentResponse>(
-            CommentQueries.GetByTicketId(),
-            new { TicketId = ticketId }
-        );
-
-        return result ?? new List<CommentResponse>();
-    }
-
-    /// <summary>
-    /// Atualiza um comentário
-    /// </summary>
     public async Task UpdateAsync(UpdateCommentRequest comment)
     {
-        if (comment == null)
-            throw new ArgumentNullException(nameof(comment));
-
-        await _postgresRepository.UpdateAsync<CommentResponse>(comment.UpdateComment());
+        ArgumentNullException.ThrowIfNull(comment);
+        await _postgresRepository.ExecuteAsync(CommentQueries.Update, new { comment.Id, comment.Content });
     }
 
-    /// <summary>
-    /// Deleta um comentário
-    /// </summary>
     public async Task<bool> DeleteAsync(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
-
-        var result = await _postgresRepository.DeleteAsync<CommentResponse>(CommentQueries.DeleteById(), new { Id = id });
-
-        return result > 0;
-    }
+        => await _postgresRepository.ExecuteAsync(CommentQueries.DeleteById, new { Id = id }) > 0;
 }

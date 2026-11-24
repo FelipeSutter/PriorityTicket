@@ -1,19 +1,19 @@
-using PriorityTicket.Domain.DTOs;
+ï»¿using PriorityTicket.Domain.DTOs;
 
 namespace PriorityTicket.Domain.Interfaces.Services;
 
-/// <summary>
-/// Contrato para o serviço de aplicação de tickets
-/// </summary>
 public interface ITicketService
 {
     Task<TicketResponse> CreateAsync(CreateTicketRequest request);
-    Task<TicketResponse> GetByIdAsync(Guid id);
-    Task<PaginatedResponse<TicketResponse>> GetAllAsync(int page = 1, int pageSize = 10);
-    Task<PaginatedResponse<TicketResponse>> GetByUserIdAsync(Guid userId, int page = 1, int pageSize = 10);
-    Task<TicketResponse> UpdateAsync(Guid id, UpdateTicketRequest request);
-    Task<TicketResponse> PrioritizeTicketAsync(TicketResponse ticketResponse);
+    Task<TicketResponse> GetByIdAsync(Guid id, CurrentUser currentUser);
+    Task<PaginatedResponse<TicketResponse>> GetAllAsync(int page, int pageSize, TicketFilter filter);
+    Task<PaginatedResponse<TicketResponse>> GetByUserIdAsync(Guid userId, int page, int pageSize, TicketFilter filter);
+    Task<TicketResponse> UpdateAsync(Guid id, UpdateTicketRequest request, CurrentUser currentUser);
+
+    /// <summary>
+    /// Chamado pelo serviÃ§o hosted de priorizaÃ§Ã£o
+    /// </summary>
+    Task<TicketResponse> PrioritizeTicketAsync(Guid ticketId);
     Task<TicketResponse> ReprioritizeAsync(Guid ticketId);
     Task<bool> DeleteAsync(Guid id);
 }
-

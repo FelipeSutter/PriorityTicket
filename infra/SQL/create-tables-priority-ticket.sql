@@ -1,87 +1,163 @@
-     CREATE EXTENSION IF NOT EXISTS "pgcrypto";
-     
-	-- Tabela de Usuários
-     CREATE TABLE IF NOT EXISTS tb_user (
-         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-         name VARCHAR(255) NOT NULL,
-         email VARCHAR(255) NOT NULL UNIQUE,
-         password_hash VARCHAR(255) NOT NULL,
-         role INTEGER NOT NULL,
-         created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-         updated_at TIMESTAMP
-     );
+-- =====================================================================
+-- PriorityTicket - Script de criação do banco (PostgreSQL 13+)
+-- Execute conectado ao banco "priority_ticket":
+--   CREATE DATABASE priority_ticket;   (uma única vez, fora deste script)
+--   psql -U postgres -d priority_ticket -f create-tables-priority-ticket.sql
+-- O script é idempotente (pode ser executado mais de uma vez).
+-- Para bancos criados com a versão anterior do script, use
+-- migrations/001-ajustes-revisao.sql.
+-- =====================================================================
 
-     -- Tabela de Variáveis
-     CREATE TABLE IF NOT EXISTS tb_variables (
-         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-         name VARCHAR(255) NOT NULL UNIQUE,
-         description TEXT,
-         weight DECIMAL(3, 2) NOT NULL,
-         created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-         updated_at TIMESTAMP
-     );
-    
-     -- Tabela de Status
-     CREATE TABLE IF NOT EXISTS tb_status (
-         id SERIAL PRIMARY KEY,
-         name VARCHAR(255) NOT NULL UNIQUE
-     );    
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
-     -- Tabela de Tickets
-     CREATE TABLE IF NOT EXISTS tb_ticket (
-         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-         user_id UUID NOT NULL,
-         name VARCHAR(255) NOT NULL,
-         description TEXT NOT NULL,
-         status INTEGER NOT NULL,
-         priority_level INTEGER NOT NULL,
-         priority_score DECIMAL(3, 2) NOT NULL DEFAULT 0,
-         created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-         updated_at TIMESTAMP,
-         user_updated_id UUID,
-         FOREIGN KEY (user_id) REFERENCES priority_ticket.tb_user(id) ON DELETE cascade,
-         FOREIGN KEY (user_updated_id) REFERENCES priority_ticket.tb_user(id) ON DELETE cascade,   
-         FOREIGN KEY (status) REFERENCES priority_ticket.tb_status(id) ON DELETE cascade,                  
-     );
-    
-     -- Alterando colunas da tb_ticket
-     alter table tb_ticket add foreign key (status) REFERENCES priority_ticket.tb_status(id) ON DELETE cascade;
-     alter table tb_ticket add column user_updated_id UUID;
-     alter table tb_ticket add foreign key (user_updated_id) REFERENCES priority_ticket.tb_user(id) ON DELETE cascade;
+CREATE SCHEMA IF NOT EXISTS priority_ticket;
+SET search_path TO priority_ticket;
 
-    
-    
-     -- Tabela de Variáveis do Ticket
-     CREATE TABLE IF NOT EXISTS tb_ticket_variables (
-         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-         ticket_id UUID NOT NULL,
-         variable_id UUID NOT NULL,
-         value INTEGER NOT NULL,
-         weight_applied DECIMAL(3, 2) NOT NULL,
-         created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-         FOREIGN KEY (ticket_id) REFERENCES priority_ticket.tb_ticket(id) ON DELETE CASCADE,
-         FOREIGN KEY (variable_id) REFERENCES priority_ticket.tb_variables(id) ON DELETE CASCADE
-     );
+-- ---------------------------------------------------------------------
+-- Usuários
+-- role: 0 = User, 1 = Analyst, 2 = Admin
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS priority_ticket.tb_user (
+    id            UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    name          VARCHAR(255) NOT NULL,
+    email         VARCHAR(255) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    role          INTEGER      NOT NULL CHECK (role IN (0, 1, 2)),
+    created_at    TIMESTAMP    NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMP
+);
 
-     -- Tabela de Comentários
-     CREATE TABLE IF NOT EXISTS tb_comments (
-         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-         user_id UUID NOT NULL,
-         ticket_id UUID NOT NULL,
-         content TEXT NOT NULL,
-         created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-         updated_at TIMESTAMP,
-         FOREIGN KEY (user_id) REFERENCES tb_user(id) ON DELETE CASCADE,
-         FOREIGN KEY (ticket_id) REFERENCES tb_ticket(id) ON DELETE CASCADE
-     );
-    
-     -- Tabela de Logs
-     CREATE TABLE IF NOT EXISTS tb_logs (
-         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-         ticket_id UUID NOT NULL,
-         status_id INTEGER NOT NULL,
-         created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-         ended_at TIMESTAMP,
-         FOREIGN KEY (ticket_id) REFERENCES priority_ticket.tb_ticket(id) ON DELETE cascade,
-         FOREIGN KEY (status_id) REFERENCES priority_ticket.tb_status(id) ON DELETE cascade                 
-     );    
+-- ---------------------------------------------------------------------
+-- Variáveis de priorização
+-- Exclusão lógica (deleted_at): variáveis excluídas continuam vinculadas
+-- aos chamados antigos, mas não aparecem mais para novos chamados.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS priority_ticket.tb_variables (
+    id          UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        VARCHAR(255) NOT NULL,
+    description TEXT,
+    weight      DECIMAL(3, 2) NOT NULL CHECK (weight > 0 AND weight < 1),
+    created_at  TIMESTAMP    NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMP,
+    deleted_at  TIMESTAMP
+);
+
+-- Nome único somente entre variáveis ativas
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tb_variables_name_active
+    ON priority_ticket.tb_variables (name)
+    WHERE deleted_at IS NULL;
+
+-- ---------------------------------------------------------------------
+-- Status (domínio do StatusEnum)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS priority_ticket.tb_status (
+    id   INTEGER      PRIMARY KEY,
+    name VARCHAR(255) NOT NULL UNIQUE
+);
+
+-- ---------------------------------------------------------------------
+-- Chamados
+-- priority_level: -1 NotPrioritized, 0 Low, 1 Medium, 2 High, 3 Critical
+-- user_updated_id: analista responsável. Se o analista for excluído,
+-- o chamado permanece, sem analista responsável (SET NULL).
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS priority_ticket.tb_ticket (
+    id              UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID          NOT NULL,
+    name            VARCHAR(255)  NOT NULL,
+    description     TEXT          NOT NULL,
+    status          INTEGER       NOT NULL,
+    priority_level  INTEGER       NOT NULL,
+    priority_score  DECIMAL(3, 2) NOT NULL DEFAULT 0,
+    created_at      TIMESTAMP     NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP,
+    user_updated_id UUID,
+    CONSTRAINT fk_ticket_user         FOREIGN KEY (user_id)         REFERENCES priority_ticket.tb_user (id)   ON DELETE CASCADE,
+    CONSTRAINT fk_ticket_user_updated FOREIGN KEY (user_updated_id) REFERENCES priority_ticket.tb_user (id)   ON DELETE SET NULL,
+    CONSTRAINT fk_ticket_status       FOREIGN KEY (status)          REFERENCES priority_ticket.tb_status (id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_tb_ticket_ranking
+    ON priority_ticket.tb_ticket (priority_level DESC, priority_score DESC, created_at);
+CREATE INDEX IF NOT EXISTS ix_tb_ticket_user ON priority_ticket.tb_ticket (user_id);
+
+-- ---------------------------------------------------------------------
+-- Variáveis do chamado (nota 1-5 + peso aplicado no momento da criação)
+-- variable_id sem cascata: a variável nunca é apagada fisicamente.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS priority_ticket.tb_ticket_variables (
+    id             UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+    ticket_id      UUID          NOT NULL,
+    variable_id    UUID          NOT NULL,
+    value          INTEGER       NOT NULL CHECK (value BETWEEN 1 AND 5),
+    weight_applied DECIMAL(3, 2) NOT NULL,
+    created_at     TIMESTAMP     NOT NULL DEFAULT NOW(),
+    CONSTRAINT fk_ticket_variables_ticket   FOREIGN KEY (ticket_id)   REFERENCES priority_ticket.tb_ticket (id)    ON DELETE CASCADE,
+    CONSTRAINT fk_ticket_variables_variable FOREIGN KEY (variable_id) REFERENCES priority_ticket.tb_variables (id) ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS ix_tb_ticket_variables_ticket ON priority_ticket.tb_ticket_variables (ticket_id);
+
+-- ---------------------------------------------------------------------
+-- Comentários
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS priority_ticket.tb_comments (
+    id         UUID      PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id    UUID      NOT NULL,
+    ticket_id  UUID      NOT NULL,
+    content    TEXT      NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP,
+    CONSTRAINT fk_comments_user   FOREIGN KEY (user_id)   REFERENCES priority_ticket.tb_user (id)   ON DELETE CASCADE,
+    CONSTRAINT fk_comments_ticket FOREIGN KEY (ticket_id) REFERENCES priority_ticket.tb_ticket (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS ix_tb_comments_ticket ON priority_ticket.tb_comments (ticket_id);
+
+-- ---------------------------------------------------------------------
+-- Logs de status (ended_at é preenchido quando o chamado muda de status)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS priority_ticket.tb_logs (
+    id         UUID      PRIMARY KEY DEFAULT gen_random_uuid(),
+    ticket_id  UUID      NOT NULL,
+    status_id  INTEGER   NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    ended_at   TIMESTAMP,
+    CONSTRAINT fk_logs_ticket FOREIGN KEY (ticket_id) REFERENCES priority_ticket.tb_ticket (id) ON DELETE CASCADE,
+    CONSTRAINT fk_logs_status FOREIGN KEY (status_id) REFERENCES priority_ticket.tb_status (id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_tb_logs_ticket ON priority_ticket.tb_logs (ticket_id);
+
+-- =====================================================================
+-- Carga inicial
+-- =====================================================================
+
+-- Status (ids iguais ao StatusEnum do back-end)
+INSERT INTO priority_ticket.tb_status (id, name) VALUES
+    (0, 'PendingPrioritization'),
+    (1, 'Open'),
+    (2, 'InProgress'),
+    (3, 'Resolved'),
+    (4, 'Closed'),
+    (5, 'Cancelled'),
+    (6, 'Reprioritized')
+ON CONFLICT (id) DO NOTHING;
+
+-- Variáveis do modelo de priorização do TCC (soma dos pesos = 1.00)
+INSERT INTO priority_ticket.tb_variables (name, description, weight)
+SELECT v.name, v.description, v.weight
+FROM (VALUES
+    ('Impacto',             'Alcance do problema: de 1 (apenas um usuário) a 5 (empresa inteira).',              0.35),
+    ('Urgência',            'Necessidade de rapidez: de 1 (pode esperar dias) a 5 (resolver imediatamente).',  0.30),
+    ('Criticidade',         'Criticidade do serviço: de 1 (sistema secundário) a 5 (financeiro/operacional).', 0.20),
+    ('Solução alternativa', 'Existe workaround? 1 = existe solução alternativa, 5 = não existe alternativa.',   0.15)
+) AS v(name, description, weight)
+WHERE NOT EXISTS (SELECT 1 FROM priority_ticket.tb_variables WHERE deleted_at IS NULL);
+
+-- Administrador inicial (o cadastro público não permite criar Admin)
+-- E-mail: admin@priorityticket.com | Senha: Admin@123  -> troque após o primeiro acesso.
+INSERT INTO priority_ticket.tb_user (name, email, password_hash, role)
+VALUES ('Administrador', 'admin@priorityticket.com',
+        'UHJpb3JpdHlUaWNrZXQhIa0bKWefR+EWG+GklADzJF79EfebZ82mVoWFfO+mqbgr', 2)
+ON CONFLICT (email) DO NOTHING;

@@ -1,64 +1,52 @@
-namespace PriorityTicket.Infra.Security;
-
-using PriorityTicket.Domain.Interfaces.Services;
+ï»¿using PriorityTicket.Domain.Interfaces.Services;
 using System.Security.Cryptography;
 
+namespace PriorityTicket.Infra.Security;
+
 /// <summary>
-/// Serviço para hash e validação de senhas
+/// ServiÃ§o para hash e validaÃ§Ã£o de senhas (PBKDF2-SHA256, 10.000 iteraÃ§Ãµes, salt de 16 bytes)
 /// </summary>
 public class PasswordService : IPasswordService
 {
+    private const int SaltSize = 16;
+    private const int HashSize = 32;
+    private const int Iterations = 10000;
+
     /// <summary>
-    /// Gera um hash da senha usando PBKDF2
+    /// Gera o hash da senha no formato Base64(salt + hash)
     /// </summary>
     public string HashPassword(string password)
     {
         if (string.IsNullOrWhiteSpace(password))
-            throw new ArgumentException("Senha é obrigatória.", nameof(password));
+            throw new ArgumentException("Senha Ã© obrigatÃ³ria.", nameof(password));
 
-        using (var rng = new Rfc2898DeriveBytes(password, 16, 10000, HashAlgorithmName.SHA256))
-        {
-            var salt = rng.Salt;
-            var hash = rng.GetBytes(32);
+        var salt = RandomNumberGenerator.GetBytes(SaltSize);
+        var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, HashSize);
 
-            var hashBytes = new byte[48];
-            Array.Copy(salt, 0, hashBytes, 0, 16);
-            Array.Copy(hash, 0, hashBytes, 16, 32);
-
-            return Convert.ToBase64String(hashBytes);
-        }
+        return Convert.ToBase64String(salt.Concat(hash).ToArray());
     }
 
     /// <summary>
-    /// Valida uma senha contra um hash
+    /// Valida uma senha contra o hash armazenado (comparaÃ§Ã£o em tempo constante)
     /// </summary>
     public bool VerifyPassword(string password, string hash)
     {
-        if (string.IsNullOrWhiteSpace(password))
-            throw new ArgumentException("Senha é obrigatória.", nameof(password));
-        if (string.IsNullOrWhiteSpace(hash))
-            throw new ArgumentException("Hash é obrigatório.", nameof(hash));
+        if (string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(hash))
+            return false;
 
         try
         {
             var hashBytes = Convert.FromBase64String(hash);
-            var salt = new byte[16];
-            Array.Copy(hashBytes, 0, salt, 0, 16);
+            if (hashBytes.Length != SaltSize + HashSize)
+                return false;
 
-            using (var rng = new Rfc2898DeriveBytes(password, salt, 10000, HashAlgorithmName.SHA256))
-            {
-                var hashToCompare = rng.GetBytes(32);
+            var salt = hashBytes.AsSpan(0, SaltSize).ToArray();
+            var expected = hashBytes.AsSpan(SaltSize, HashSize);
+            var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, HashSize);
 
-                for (int i = 0; i < 32; i++)
-                {
-                    if (hashBytes[i + 16] != hashToCompare[i])
-                        return false;
-                }
-
-                return true;
-            }
+            return CryptographicOperations.FixedTimeEquals(actual, expected);
         }
-        catch
+        catch (FormatException)
         {
             return false;
         }

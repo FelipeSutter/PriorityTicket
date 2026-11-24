@@ -1,8 +1,15 @@
 ﻿namespace PriorityTicket.Domain.Interfaces.Repositories;
+
+/// <summary>
+/// Acesso genérico ao PostgreSQL via Dapper. Sempre use parâmetros (@Nome) nas queries.
+/// </summary>
 public interface IPostgresRepository
 {
-    public Task<IEnumerable<T>> GetAsync<T>(string query, object? parameters = null);
-    public Task<T> QueryFirstOrDefaultAsync<T>(string query, object? parameters = null);
-    public Task UpdateAsync<T>(string query, object? parameters = null);
-    public Task<int> DeleteAsync<T>(string query, object? parameters = null);
+    Task<IEnumerable<T>> GetAsync<T>(string query, object? parameters = null);
+    Task<T?> QueryFirstOrDefaultAsync<T>(string query, object? parameters = null);
+
+    /// <summary>
+    /// Executa um comando sem retorno e devolve a quantidade de linhas afetadas
+    /// </summary>
+    Task<int> ExecuteAsync(string query, object? parameters = null);
 }

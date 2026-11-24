@@ -1,7 +1,7 @@
 namespace PriorityTicket.Domain.Bases;
 
 /// <summary>
-/// Classe base para DTO de coment·rios
+/// Classe base para DTO de coment√°rios
 /// </summary>
 public abstract class CommentBase
 {

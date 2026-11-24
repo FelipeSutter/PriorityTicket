@@ -1,11 +1,11 @@
-using PriorityTicket.Domain.DTOs;
+ï»¿using PriorityTicket.Domain.DTOs;
 
 namespace PriorityTicket.Domain.Interfaces.Repositories;
 
-/// <summary>
-/// Contrato para o repositório de logs de status de tickets
-/// </summary>
 public interface ITicketStatusLogRepository
 {
+    /// <summary>
+    /// Encerra o log do status atual (ended_at) e cria o log do novo status
+    /// </summary>
     Task CreateAsync(CreateTicketStatusLogDto log);
 }

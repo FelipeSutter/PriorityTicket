@@ -1,49 +1,38 @@
+ï»¿using PriorityTicket.Domain.Interfaces.Services;
 using System.Threading.Channels;
-using PriorityTicket.Domain.DTOs;
-using PriorityTicket.Domain.Interfaces.Services;
 
 namespace PriorityTicket.Application.Queues;
 
 /// <summary>
-/// Implementação padrão da fila de priorização de tickets usando Channel<T>
+/// Fila em memÃ³ria de priorizaÃ§Ã£o usando Channel&lt;T&gt;. Guarda apenas o ID do ticket:
+/// o worker relÃª os dados atualizados do banco antes de priorizar.
 /// </summary>
 public sealed class DefaultTicketPrioritizationQueue : ITicketPrioritizationQueue
 {
-    private readonly Channel<TicketResponse> _queue;
+    private readonly Channel<Guid> _queue;
 
-    /// <summary>
-    /// Inicializa uma nova instância da fila de priorização
-    /// </summary>
-    /// <param name="capacity">Capacidade máxima da fila (padrão: 1000)</param>
+    /// <param name="capacity">Capacidade mÃ¡xima da fila (padrÃ£o: 1000)</param>
     public DefaultTicketPrioritizationQueue(int capacity = 1000)
     {
-        var options = new BoundedChannelOptions(capacity)
+        _queue = Channel.CreateBounded<Guid>(new BoundedChannelOptions(capacity)
         {
             FullMode = BoundedChannelFullMode.Wait
-        };
-        _queue = Channel.CreateBounded<TicketResponse>(options);
+        });
     }
 
-    /// <summary>
-    /// Enfileira um ticket para priorização assíncrona
-    /// </summary>
-    public async ValueTask EnqueueAsync(TicketResponse ticketResponse, CancellationToken cancellationToken = default)
+    public ValueTask EnqueueAsync(Guid ticketId, CancellationToken cancellationToken = default)
     {
-        if (ticketResponse == null)
-            throw new ArgumentException("TicketResponse não pode estar vazio.", nameof(ticketResponse));
+        if (ticketId == Guid.Empty)
+            throw new ArgumentException("TicketId nÃ£o pode ser vazio.", nameof(ticketId));
 
-        await _queue.Writer.WriteAsync(ticketResponse, cancellationToken);
+        return _queue.Writer.WriteAsync(ticketId, cancellationToken);
     }
 
-    /// <summary>
-    /// Remove um ticket da fila de priorização
-    /// </summary>
-    public async ValueTask<TicketResponse?> DequeueAsync(CancellationToken cancellationToken)
+    public async ValueTask<Guid?> DequeueAsync(CancellationToken cancellationToken)
     {
         try
         {
-            var ticketResponse = await _queue.Reader.ReadAsync(cancellationToken);
-            return ticketResponse;
+            return await _queue.Reader.ReadAsync(cancellationToken);
         }
         catch (ChannelClosedException)
         {

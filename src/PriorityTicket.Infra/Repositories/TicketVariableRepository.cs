@@ -1,11 +1,11 @@
-using PriorityTicket.Domain.DTOs;
+ï»¿using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Infra.Data.Queries;
 
 namespace PriorityTicket.Infra.Repositories;
 
 /// <summary>
-/// Repositório para gerenciar variáveis de tickets
+/// RepositÃ³rio para gerenciar variÃ¡veis de tickets
 /// </summary>
 public class TicketVariableRepository : ITicketVariableRepository
 {
@@ -17,68 +17,34 @@ public class TicketVariableRepository : ITicketVariableRepository
     }
 
     /// <summary>
-    /// Cria uma nova variável para um ticket
-    /// </summary>
-    public async Task<TicketVariableResponse> CreateAsync(Guid ticketId, Guid variableId, int value, decimal weightApplied)
-    {
-        if (ticketId == Guid.Empty)
-            throw new ArgumentException("TicketId é obrigatório.", nameof(ticketId));
-        if (variableId == Guid.Empty)
-            throw new ArgumentException("VariableId é obrigatório.", nameof(variableId));
-        if (value < 1 || value > 5)
-            throw new ArgumentException("Valor deve estar entre 1 e 5.", nameof(value));
-        if (weightApplied < 0 || weightApplied > 1)
-            throw new ArgumentException("Peso aplicado deve estar entre 0 e 1.", nameof(weightApplied));
-
-        var query = TicketVariableQueries.CreateTicketVariable(ticketId, variableId, value, weightApplied);
-        var result = await _postgresRepository.QueryFirstOrDefaultAsync<TicketVariableResponse>(query);
-
-        return result ?? throw new InvalidOperationException("Falha ao criar variável do ticket.");
-    }
-
-    /// <summary>
-    /// Cria múltiplas variáveis de ticket em uma única operação
+    /// Cria as variÃ¡veis do ticket (o Dapper executa o INSERT parametrizado para cada item)
     /// </summary>
     public async Task<IEnumerable<TicketVariableResponse>> CreateBatchAsync(IEnumerable<CreateTicketVariableDto> ticketVariables)
     {
-        if (ticketVariables == null || !ticketVariables.Any())
-            throw new ArgumentException("Lista de variáveis é obrigatória.", nameof(ticketVariables));
+        var list = ticketVariables?.ToList() ?? new List<CreateTicketVariableDto>();
+        if (list.Count == 0)
+            throw new ArgumentException("Lista de variÃ¡veis Ã© obrigatÃ³ria.", nameof(ticketVariables));
 
-        var query = TicketVariableQueries.CreateTicketVariablesBatch(ticketVariables);
-        var result = await _postgresRepository.GetAsync<TicketVariableResponse>(query);
+        await _postgresRepository.ExecuteAsync(TicketVariableQueries.Create, list);
 
-        return result ?? throw new InvalidOperationException("Falha ao criar variáveis do ticket.");
+        return await GetByTicketIdAsync(list[0].TicketId);
     }
 
-    /// <summary>
-    /// Obtém todas as variáveis de um ticket
-    /// </summary>
-    public async Task<IEnumerable<TicketVariableResponse>> GetByTicketIdAsync(Guid ticketId)
+    public Task<IEnumerable<TicketVariableResponse>> GetByTicketIdAsync(Guid ticketId)
+        => _postgresRepository.GetAsync<TicketVariableResponse>(TicketVariableQueries.GetByTicketId, new { TicketId = ticketId });
+
+    public async Task<IEnumerable<TicketVariableResponse>> GetByTicketIdsAsync(IEnumerable<Guid> ticketIds)
     {
-        if (ticketId == Guid.Empty)
-            throw new ArgumentException("TicketId é obrigatório.", nameof(ticketId));
+        var ids = ticketIds?.Distinct().ToArray() ?? Array.Empty<Guid>();
+        if (ids.Length == 0)
+            return Enumerable.Empty<TicketVariableResponse>();
 
-        var result = await _postgresRepository.GetAsync<TicketVariableResponse>(
-            TicketVariableQueries.GetByTicketId(),
-            new { TicketId = ticketId }
-        );
-
-        return result ?? new List<TicketVariableResponse>();
+        return await _postgresRepository.GetAsync<TicketVariableResponse>(TicketVariableQueries.GetByTicketIds, new { TicketIds = ids });
     }
 
-    /// <summary>
-    /// Deleta todas as variáveis de um ticket
-    /// </summary>
     public async Task<bool> DeleteByTicketIdAsync(Guid ticketId)
     {
-        if (ticketId == Guid.Empty)
-            throw new ArgumentException("TicketId é obrigatório.", nameof(ticketId));
-
-        var result = await _postgresRepository.DeleteAsync<TicketVariableResponse>(
-            TicketVariableQueries.DeleteByTicketId(),
-            new { TicketId = ticketId }
-        );
-
+        await _postgresRepository.ExecuteAsync(TicketVariableQueries.DeleteByTicketId, new { TicketId = ticketId });
         return true;
     }
 }

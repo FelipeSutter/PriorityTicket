@@ -1,10 +1,7 @@
-using PriorityTicket.Domain.DTOs;
+ï»¿using PriorityTicket.Domain.DTOs;
 
 namespace PriorityTicket.Domain.Interfaces.Services;
 
-/// <summary>
-/// Contrato para o serviço de aplicação de variáveis
-/// </summary>
 public interface IVariableService
 {
     Task<VariableResponse> CreateAsync(CreateVariableRequest request);

@@ -1,233 +1,88 @@
-namespace PriorityTicket.API.Controllers;
-
-using Microsoft.AspNetCore.Authorization;
+Ôªøusing Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PriorityTicket.API.Validation;
 using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Services;
-using PriorityTicket.Infra.Security;
+
+namespace PriorityTicket.API.Controllers;
 
 /// <summary>
-/// Controller para gerenciar usu·rios
+/// Controller para gerenciar usu√°rios
 /// </summary>
-[ApiController]
-[Route("api/[controller]")]
-public class UserController : ControllerBase
+[Authorize]
+public class UserController : ApiControllerBase
 {
     private readonly IUserService _userService;
     private readonly ITokenContextService _tokenContextService;
-    private readonly UserValidator _userValidator;
-    private readonly UpdateUserValidator _updateUserValidator;
 
     public UserController(IUserService userService, ITokenContextService tokenContextService)
     {
         _userService = userService ?? throw new ArgumentNullException(nameof(userService));
         _tokenContextService = tokenContextService ?? throw new ArgumentNullException(nameof(tokenContextService));
-        _userValidator = new UserValidator();
-        _updateUserValidator = new UpdateUserValidator();
     }
 
     /// <summary>
-    /// Registra um novo usu·rio
+    /// Cadastro p√∫blico (Usu√°rio ou Analista). Para criar um Admin √© preciso estar autenticado como Admin.
     /// </summary>
     [HttpPost("register")]
     [AllowAnonymous]
     public async Task<ActionResult<UserResponse>> Register([FromBody] CreateUserRequest request)
     {
-        // Valida o request usando FluentValidation
-        var validationResult = await _userValidator.ValidateAsync(request);
-        if (!validationResult.IsValid)
-        {
-            return BadRequest(new
-            {
-                message = "ValidaÁ„o falhou.",
-                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
-                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
-            });
-        }
+        if (await ValidateAsync(new UserValidator(), request) is { } invalid)
+            return invalid;
 
-        try
-        {
-            var result = await _userService.RegisterAsync(request);
-            return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        var result = await _userService.RegisterAsync(request, _tokenContextService.TryGetCurrentUser());
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
     /// <summary>
-    /// ObtÈm um usu·rio por ID
+    /// Obt√©m um usu√°rio por ID
     /// </summary>
-    [HttpGet("{id}")]
-    [Authorize]
+    [HttpGet("{id:guid}")]
     public async Task<ActionResult<UserResponse>> GetById(Guid id)
-    {
-        try
-        {
-            var result = await _userService.GetByIdAsync(id);
-            return Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
+        => Ok(await _userService.GetByIdAsync(id));
 
     /// <summary>
-    /// ObtÈm todos os usu·rios
+    /// Obt√©m todos os usu√°rios (Admin)
     /// </summary>
     [HttpGet("list")]
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult<IEnumerable<UserResponse>>> GetAll()
-    {
-        try
-        {
-            var result = await _userService.GetAllAsync();
-            return Ok(result);
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
+        => Ok(await _userService.GetAllAsync());
 
     /// <summary>
-    /// Atualiza um usu·rio
+    /// Atualiza nome/e-mail (o pr√≥prio usu√°rio ou Admin) e a role (somente Admin; opcional)
     /// </summary>
-    [HttpPut("{id}")]
-    [Authorize]
+    [HttpPut("{id:guid}")]
     public async Task<ActionResult<UserResponse>> Update(Guid id, [FromBody] UpdateUserRequest request)
     {
-        // Valida o request usando FluentValidation
-        var validationResult = await _updateUserValidator.ValidateAsync(request);
-        if (!validationResult.IsValid)
-        {
-            return BadRequest(new
-            {
-                message = "ValidaÁ„o falhou.",
-                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
-                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
-            });
-        }
+        if (await ValidateAsync(new UpdateUserValidator(), request) is { } invalid)
+            return invalid;
 
-        try
-        {
-            // ObtÈm o ID do usu·rio do token
-            var userId = _tokenContextService.GetUserId();
-            request.Id = userId;
-
-            var result = await _userService.UpdateAsync(id, request);
-            return Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        return Ok(await _userService.UpdateAsync(id, request, _tokenContextService.GetCurrentUser()));
     }
 
     /// <summary>
-    /// Deleta um usu·rio
+    /// Exclui um usu√°rio (Admin). Chamados que ele assumiu ficam sem analista respons√°vel.
     /// </summary>
-    [HttpDelete("{id}")]
+    [HttpDelete("{id:guid}")]
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult> Delete(Guid id)
     {
-        try
-        {
-            var result = await _userService.DeleteAsync(id);
-            if (!result)
-                return NotFound(new { message = "Usu·rio n„o encontrado." });
-
-            return NoContent();
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        await _userService.DeleteAsync(id, _tokenContextService.GetCurrentUser());
+        return NoContent();
     }
 
     /// <summary>
-    /// Altera a senha do usu·rio autenticado
+    /// Altera a senha do usu√°rio autenticado
     /// </summary>
     [HttpPut("change-password")]
-    [Authorize]
     public async Task<ActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
     {
-        // Cria validador e valida o request
-        var validator = new ChangePasswordValidator();
-        var validationResult = await validator.ValidateAsync(request);
-        if (!validationResult.IsValid)
-        {
-            return BadRequest(new
-            {
-                message = "ValidaÁ„o falhou.",
-                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
-                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
-            });
-        }
+        if (await ValidateAsync(new ChangePasswordValidator(), request) is { } invalid)
+            return invalid;
 
-        try
-        {
-            // ObtÈm o ID do usu·rio do token
-            var userId = _tokenContextService.GetUserId();
-
-            // Altera a senha
-            await _userService.ChangePasswordAsync(userId, request);
-            return Ok(new { message = "Senha alterada com sucesso." });
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        await _userService.ChangePasswordAsync(_tokenContextService.GetUserId(), request);
+        return Ok(new { message = "Senha alterada com sucesso." });
     }
 }

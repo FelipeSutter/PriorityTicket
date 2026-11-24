@@ -1,6 +1,10 @@
 ﻿using PriorityTicket.Domain.Enums;
 
 namespace PriorityTicket.Domain.Entities;
+
+/// <summary>
+/// Entidade que representa a tabela tb_user
+/// </summary>
 public class User
 {
     public Guid Id { get; set; }
@@ -9,5 +13,5 @@ public class User
     public string PasswordHash { get; set; } = string.Empty;
     public RoleEnum Role { get; set; }
     public DateTime CreatedAt { get; set; }
-    public DateTime UpdatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }

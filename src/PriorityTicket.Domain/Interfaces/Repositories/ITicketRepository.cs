@@ -1,19 +1,19 @@
-using PriorityTicket.Domain.DTOs;
+﻿using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Enums;
 
 namespace PriorityTicket.Domain.Interfaces.Repositories;
 
-/// <summary>
-/// Contrato para o reposit�rio de tickets
-/// </summary>
 public interface ITicketRepository
 {
     Task<TicketResponse> CreateAsync(CreateTicketRequest ticket);
     Task<TicketResponse?> GetByIdAsync(Guid id);
-    Task<PaginatedResponse<TicketResponse>> GetAllAsync(int page, int pageSize);
-    Task<PaginatedResponse<TicketResponse>> GetByUserIdAsync(Guid userId, int page, int pageSize);
+
+    /// <summary>
+    /// Lista paginada no ranking de prioridade (nível, score e data de criação).
+    /// Quando userId é informado, retorna apenas os chamados criados por esse usuário.
+    /// </summary>
+    Task<PaginatedResponse<TicketResponse>> GetPagedAsync(int page, int pageSize, TicketFilter filter, Guid? userId = null);
     Task UpdateAsync(UpdateTicketRequest ticket);
-    Task UpdateStatusAsync(Guid ticketId, StatusEnum status, Guid? userUpdatedId = null);
     Task UpdatePriorityAsync(Guid ticketId, PriorityLevelEnum priorityLevel, decimal priorityScore, StatusEnum status);
     Task<bool> DeleteAsync(Guid id);
 }

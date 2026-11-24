@@ -1,200 +1,82 @@
-namespace PriorityTicket.API.Controllers;
-
-using Microsoft.AspNetCore.Authorization;
+ï»¿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PriorityTicket.API.Validation;
 using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Services;
 
+namespace PriorityTicket.API.Controllers;
+
 /// <summary>
-/// Controller para gerenciar comentários de tickets
+/// Controller para gerenciar comentÃ¡rios de tickets
 /// </summary>
-[ApiController]
-[Route("api/[controller]")]
 [Authorize]
-public class CommentController : ControllerBase
+public class CommentController : ApiControllerBase
 {
     private readonly ICommentService _commentService;
     private readonly ITokenContextService _tokenContextService;
-    private readonly CommentValidator _commentValidator;
-    private readonly UpdateCommentValidator _updateCommentValidator;
 
     public CommentController(ICommentService commentService, ITokenContextService tokenContextService)
     {
         _commentService = commentService ?? throw new ArgumentNullException(nameof(commentService));
         _tokenContextService = tokenContextService ?? throw new ArgumentNullException(nameof(tokenContextService));
-        _commentValidator = new CommentValidator();
-        _updateCommentValidator = new UpdateCommentValidator();
     }
 
     /// <summary>
-    /// Cria um novo comentário em um ticket
+    /// Cria um comentÃ¡rio em um chamado que o usuÃ¡rio pode acessar (autor = usuÃ¡rio do token)
     /// </summary>
     [HttpPost]
     public async Task<ActionResult<CommentResponse>> Create([FromBody] CreateCommentRequest request)
     {
-        // Valida o request usando FluentValidation
-        var userId = _tokenContextService.GetUserId();
-        request.UserId = userId;
-        var validationResult = await _commentValidator.ValidateAsync(request);
-        if (!validationResult.IsValid)
-        {
-            return BadRequest(new
-            {
-                message = "Validação falhou.",
-                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
-                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
-            });
-        }
+        request.UserId = _tokenContextService.GetUserId();
 
-        try
-        {
-            var result = await _commentService.CreateAsync(request);
-            return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        if (await ValidateAsync(new CommentValidator(), request) is { } invalid)
+            return invalid;
+
+        var result = await _commentService.CreateAsync(request, _tokenContextService.GetCurrentUser());
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
     /// <summary>
-    /// Obtém um comentário por ID
+    /// ObtÃ©m um comentÃ¡rio por ID
     /// </summary>
-    [HttpGet("{id}")]
+    [HttpGet("{id:guid}")]
     public async Task<ActionResult<CommentResponse>> GetById(Guid id)
-    {
-        try
-        {
-            var result = await _commentService.GetByIdAsync(id);
-            return Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
+        => Ok(await _commentService.GetByIdAsync(id, _tokenContextService.GetCurrentUser()));
 
     /// <summary>
-    /// Obtém todos os comentários
+    /// Lista todos os comentÃ¡rios (Admin)
     /// </summary>
     [HttpGet]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<IEnumerable<CommentResponse>>> GetAll()
-    {
-        try
-        {
-            var result = await _commentService.GetAllAsync();
-            return Ok(result);
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
+        => Ok(await _commentService.GetAllAsync());
 
     /// <summary>
-    /// Obtém comentários de um ticket específico
+    /// Lista os comentÃ¡rios de um chamado (do mais antigo para o mais novo)
     /// </summary>
-    [HttpGet("ticket/{ticketId}")]
+    [HttpGet("ticket/{ticketId:guid}")]
     public async Task<ActionResult<IEnumerable<CommentResponse>>> GetByTicketId(Guid ticketId)
-    {
-        try
-        {
-            var result = await _commentService.GetByTicketIdAsync(ticketId);
-            return Ok(result);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
+        => Ok(await _commentService.GetByTicketIdAsync(ticketId, _tokenContextService.GetCurrentUser()));
 
     /// <summary>
-    /// Atualiza um comentário
+    /// Edita um comentÃ¡rio (somente o autor)
     /// </summary>
-    [HttpPut("{id}")]
+    [HttpPut("{id:guid}")]
     public async Task<ActionResult<CommentResponse>> Update(Guid id, [FromBody] UpdateCommentRequest request)
     {
-        // Valida o request usando FluentValidation
-        var validationResult = await _updateCommentValidator.ValidateAsync(request);
-        if (!validationResult.IsValid)
-        {
-            return BadRequest(new
-            {
-                message = "Validação falhou.",
-                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
-                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
-            });
-        }
+        if (await ValidateAsync(new UpdateCommentValidator(), request) is { } invalid)
+            return invalid;
 
-        try
-        {
-            var result = await _commentService.UpdateAsync(id, request);
-            return Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        return Ok(await _commentService.UpdateAsync(id, request, _tokenContextService.GetCurrentUser()));
     }
 
     /// <summary>
-    /// Deleta um comentário
+    /// Exclui um comentÃ¡rio (somente o autor)
     /// </summary>
-    [HttpDelete("{id}")]
+    [HttpDelete("{id:guid}")]
     public async Task<ActionResult> Delete(Guid id)
     {
-        try
-        {
-            var result = await _commentService.DeleteAsync(id);
-            if (!result)
-                return NotFound(new { message = "Comentário não encontrado." });
-
-            return NoContent();
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        await _commentService.DeleteAsync(id, _tokenContextService.GetCurrentUser());
+        return NoContent();
     }
 }

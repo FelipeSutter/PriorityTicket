@@ -1,7 +1,7 @@
 namespace PriorityTicket.Domain.DTOs;
 
 /// <summary>
-/// DTO para login de usu·rio
+/// DTO para login de usu√°rio
 /// </summary>
 public class LoginRequest
 {

@@ -1,241 +1,118 @@
-namespace PriorityTicket.API.Controllers;
-
-using Microsoft.AspNetCore.Authorization;
+Ôªøusing Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PriorityTicket.API.Validation;
 using PriorityTicket.Domain.DTOs;
+using PriorityTicket.Domain.Enums;
 using PriorityTicket.Domain.Interfaces.Services;
+
+namespace PriorityTicket.API.Controllers;
 
 /// <summary>
 /// Controller para gerenciar tickets (chamados)
 /// </summary>
-[ApiController]
-[Route("api/[controller]")]
 [Authorize]
-public class TicketController : ControllerBase
+public class TicketController : ApiControllerBase
 {
+    private const string StaffRoles = "Analyst,Admin";
+
     private readonly ITicketService _ticketService;
     private readonly ITokenContextService _tokenContextService;
-    private readonly TicketValidator _ticketValidator;
-    private readonly UpdateTicketValidator _updateTicketValidator;
 
     public TicketController(ITicketService ticketService, ITokenContextService tokenContextService)
     {
         _ticketService = ticketService ?? throw new ArgumentNullException(nameof(ticketService));
         _tokenContextService = tokenContextService ?? throw new ArgumentNullException(nameof(tokenContextService));
-        _ticketValidator = new TicketValidator();
-        _updateTicketValidator = new UpdateTicketValidator();
     }
 
     /// <summary>
-    /// Cria um novo ticket com vari·veis associadas
+    /// Cria um chamado (o criador √© o usu√°rio do token). A prioriza√ß√£o acontece em segundo plano.
     /// </summary>
     [HttpPost]
     public async Task<ActionResult<TicketResponse>> Create([FromBody] CreateTicketRequest request)
     {
-        // Valida o request usando FluentValidation
-        var validationResult = await _ticketValidator.ValidateAsync(request);
-        if (!validationResult.IsValid)
-        {
-            return BadRequest(new
-            {
-                message = "ValidaÁ„o falhou.",
-                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
-                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
-            });
-        }
+        request.UserId = _tokenContextService.GetUserId();
 
-        try
-        {
-            // ObtÈm o ID do usu·rio do token
-            var userId = _tokenContextService.GetUserId();
-            request.UserId = userId;
+        if (await ValidateAsync(new TicketValidator(), request) is { } invalid)
+            return invalid;
 
-            var result = await _ticketService.CreateAsync(request);
-            return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
-        } 
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        } 
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new { message = ex.Message });
-        } 
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        } 
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        var result = await _ticketService.CreateAsync(request);
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
     /// <summary>
-    /// ObtÈm um ticket por ID
+    /// Obt√©m um chamado por ID (usu√°rio comum s√≥ acessa os pr√≥prios)
     /// </summary>
-    [HttpGet("{id}")]
+    [HttpGet("{id:guid}")]
     public async Task<ActionResult<TicketResponse>> GetById(Guid id)
-    {
-        try
-        {
-            var result = await _ticketService.GetByIdAsync(id);
-            return Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
+        => Ok(await _ticketService.GetByIdAsync(id, _tokenContextService.GetCurrentUser()));
 
     /// <summary>
-    /// ObtÈm todos os tickets com paginaÁ„o
+    /// Lista todos os chamados no ranking de prioridade (Analista/Admin), com filtros opcionais
     /// </summary>
     [HttpGet]
-    public async Task<ActionResult<PaginatedResponse<TicketResponse>>> GetAll([FromQuery] int page = 1, [FromQuery] int pageSize = 10)
-    {
-        try
-        {
-            var result = await _ticketService.GetAllAsync(page, pageSize);
-            return Ok(result);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
+    [Authorize(Roles = StaffRoles)]
+    public async Task<ActionResult<PaginatedResponse<TicketResponse>>> GetAll(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] StatusEnum? status = null,
+        [FromQuery] PriorityLevelEnum? priorityLevel = null,
+        [FromQuery] string? search = null)
+        => Ok(await _ticketService.GetAllAsync(page, pageSize, BuildFilter(status, priorityLevel, search)));
 
     /// <summary>
-    /// ObtÈm tickets do usu·rio autenticado com paginaÁ„o
+    /// Lista os chamados criados pelo usu√°rio autenticado, com filtros opcionais
     /// </summary>
     [HttpGet("user")]
-    public async Task<ActionResult<PaginatedResponse<TicketResponse>>> GetByUser([FromQuery] int page = 1, [FromQuery] int pageSize = 10)
-    {
-        try
-        {
-            // ObtÈm o ID do usu·rio do token
-            var userId = _tokenContextService.GetUserId();
-            var result = await _ticketService.GetByUserIdAsync(userId, page, pageSize);
-            return Ok(result);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
+    public async Task<ActionResult<PaginatedResponse<TicketResponse>>> GetByUser(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] StatusEnum? status = null,
+        [FromQuery] PriorityLevelEnum? priorityLevel = null,
+        [FromQuery] string? search = null)
+        => Ok(await _ticketService.GetByUserIdAsync(
+            _tokenContextService.GetUserId(), page, pageSize, BuildFilter(status, priorityLevel, search)));
 
     /// <summary>
-    /// Atualiza um ticket
+    /// Atualiza o chamado e o atribui a quem alterou (Analista/Admin que n√£o seja o criador)
     /// </summary>
-    [HttpPut("{id}")]
+    [HttpPut("{id:guid}")]
+    [Authorize(Roles = StaffRoles)]
     public async Task<ActionResult<TicketResponse>> Update(Guid id, [FromBody] UpdateTicketRequest request)
     {
-        // Valida o request usando FluentValidation
-        var validationResult = await _updateTicketValidator.ValidateAsync(request);
-        if (!validationResult.IsValid)
-        {
-            return BadRequest(new
-            {
-                message = "ValidaÁ„o falhou.",
-                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
-                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
-            });
-        }
+        if (await ValidateAsync(new UpdateTicketValidator(), request) is { } invalid)
+            return invalid;
 
-        try
-        {
-            var userId = _tokenContextService.GetUserId();
-            request.UserId = userId;
-
-            var result = await _ticketService.UpdateAsync(id, request);
-            return Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        return Ok(await _ticketService.UpdateAsync(id, request, _tokenContextService.GetCurrentUser()));
     }
 
     /// <summary>
-    /// Reprioriza um ticket baseado nas vari·veis atuais
+    /// Recalcula a prioridade com os pesos atuais das vari√°veis (Analista/Admin)
     /// </summary>
-    [HttpPost("{id}/reprioritize")]
+    [HttpPost("{id:guid}/reprioritize")]
+    [Authorize(Roles = StaffRoles)]
     public async Task<ActionResult<TicketResponse>> Reprioritize(Guid id)
-    {
-        try
-        {
-            var result = await _ticketService.ReprioritizeAsync(id);
-            return Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
+        => Ok(await _ticketService.ReprioritizeAsync(id));
 
     /// <summary>
-    /// Deleta um ticket
+    /// Exclui um chamado (Admin)
     /// </summary>
-    [HttpDelete("{id}")]
+    [HttpDelete("{id:guid}")]
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult> Delete(Guid id)
     {
-        try
-        {
-            var result = await _ticketService.DeleteAsync(id);
-            if (!result)
-                return NotFound(new { message = "Ticket n„o encontrado." });
+        await _ticketService.DeleteAsync(id);
+        return NoContent();
+    }
 
-            return NoContent();
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+    private static TicketFilter BuildFilter(StatusEnum? status, PriorityLevelEnum? priorityLevel, string? search)
+    {
+        if (status.HasValue && !Enum.IsDefined(status.Value))
+            throw new ArgumentException("Status inv√°lido.");
+        if (priorityLevel.HasValue && !Enum.IsDefined(priorityLevel.Value))
+            throw new ArgumentException("N√≠vel de prioridade inv√°lido.");
+        if (search?.Length > 200)
+            throw new ArgumentException("A busca n√£o pode exceder 200 caracteres.");
+
+        return new TicketFilter { Status = status, PriorityLevel = priorityLevel, Search = search };
     }
 }

@@ -1,21 +1,18 @@
-using PriorityTicket.Domain.DTOs;
-using System.Text;
-
-namespace PriorityTicket.Infra.Data.Queries;
+ï»¿namespace PriorityTicket.Infra.Data.Queries;
 
 /// <summary>
-/// Queries para operações com ticket status logs
+/// Queries para operaÃ§Ãµes com logs de status (todas parametrizadas)
 /// </summary>
 public static class TicketStatusLogQueries
 {
-    public static string CreateTicketStatusLog(CreateTicketStatusLogDto log)
-    {
-        var sb = new StringBuilder();
+    /// <summary>
+    /// Encerra o log do status atual e registra o novo status
+    /// </summary>
+    public const string CloseCurrentAndCreate = @"
+        UPDATE priority_ticket.tb_logs
+        SET ended_at = NOW()
+        WHERE ticket_id = @TicketId AND ended_at IS NULL;
 
-        sb.Append("INSERT INTO priority_ticket.tb_logs (ticket_id, status_id, created_at) VALUES");
-        sb.Append($"('{log.TicketId}', '{log.StatusId}', '{DateTime.Now}')");
-        sb.Append("RETURNING *;");
-
-        return sb.ToString();
-    }
+        INSERT INTO priority_ticket.tb_logs (ticket_id, status_id)
+        VALUES (@TicketId, @StatusId);";
 }

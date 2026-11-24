@@ -1,7 +1,7 @@
 namespace PriorityTicket.Domain.Enums;
 
 /// <summary>
-/// Define os status possíveis de um chamado
+/// Define os status possÃ­veis de um chamado
 /// </summary>
 public enum StatusEnum
 {

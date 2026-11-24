@@ -3,11 +3,11 @@ using PriorityTicket.Domain.Bases;
 namespace PriorityTicket.Domain.DTOs;
 
 /// <summary>
-/// DTO para resposta de vari·vel
+/// DTO para resposta de vari√°vel
 /// </summary>
 public class VariableResponse : VariableBase
 {
     public Guid Id { get; set; }
     public DateTime CreatedAt { get; set; }
-    public DateTime UpdatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }

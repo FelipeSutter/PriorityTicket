@@ -1,162 +1,60 @@
-using FluentValidation;
+ï»¿using FluentValidation;
+using PriorityTicket.Application.Services;
 using PriorityTicket.Domain.DTOs;
 
 namespace PriorityTicket.API.Validation;
 
 /// <summary>
-/// Validador para atualizações de Ticket
+/// Validador para atualizaÃ§Ã£o de chamado
 /// </summary>
 public class UpdateTicketValidator : AbstractValidator<UpdateTicketRequest>
 {
     public UpdateTicketValidator()
     {
-        ValidateName();
-        ValidateDescription();
-    }
-
-    /// <summary>
-    /// Valida se o nome foi fornecido e atende aos critérios mínimos
-    /// </summary>
-    private void ValidateName()
-    {
-        RuleFor(x => x.Name)
-            .NotEmpty()
-            .WithMessage("Nome é obrigatório.")
-            .MinimumLength(3)
-            .WithMessage("Nome deve ter no mínimo 3 caracteres.")
-            .MaximumLength(200)
-            .WithMessage("Nome não pode exceder 200 caracteres.");
-    }
-
-    /// <summary>
-    /// Valida se a descrição foi fornecida e atende aos critérios mínimos
-    /// </summary>
-    private void ValidateDescription()
-    {
-        RuleFor(x => x.Description)
-            .NotEmpty()
-            .WithMessage("Descrição é obrigatória.")
-            .MinimumLength(10)
-            .WithMessage("Descrição deve ter no mínimo 10 caracteres.")
-            .MaximumLength(1000)
-            .WithMessage("Descrição não pode exceder 1000 caracteres.");
+        RuleFor(x => x.Name).ValidName(200);
+        RuleFor(x => x.Description).ValidDescription(1000);
+        RuleFor(x => x.Status)
+            .Must(s => TicketService.ManualStatuses.Contains(s))
+            .WithMessage("Status invÃ¡lido. Use Aberto, Em progresso, Resolvido, Fechado ou Cancelado.");
     }
 }
 
 /// <summary>
-/// Validador para atualizações de Usuário
+/// Validador para atualizaÃ§Ã£o de usuÃ¡rio (role opcional)
 /// </summary>
 public class UpdateUserValidator : AbstractValidator<UpdateUserRequest>
 {
     public UpdateUserValidator()
     {
-        ValidateName();
-        ValidateEmail();
-    }
-
-    /// <summary>
-    /// Valida se o nome foi fornecido e atende aos critérios mínimos
-    /// </summary>
-    private void ValidateName()
-    {
-        RuleFor(x => x.Name)
-            .NotEmpty()
-            .WithMessage("Nome é obrigatório.")
-            .MinimumLength(3)
-            .WithMessage("Nome deve ter no mínimo 3 caracteres.")
-            .MaximumLength(100)
-            .WithMessage("Nome não pode exceder 100 caracteres.");
-    }
-
-    /// <summary>
-    /// Valida se o email foi fornecido e é válido
-    /// </summary>
-    private void ValidateEmail()
-    {
-        RuleFor(x => x.Email)
-            .NotEmpty()
-            .WithMessage("Email é obrigatório.")
-            .EmailAddress()
-            .WithMessage("Email deve ser um endereço de email válido.")
-            .MaximumLength(255)
-            .WithMessage("Email não pode exceder 255 caracteres.");
+        RuleFor(x => x.Name).ValidName(100);
+        RuleFor(x => x.Email).ValidEmail();
+        RuleFor(x => x.Role)
+            .IsInEnum()
+            .When(x => x.Role.HasValue)
+            .WithMessage("FunÃ§Ã£o invÃ¡lida.");
     }
 }
 
 /// <summary>
-/// Validador para atualizações de Comentário
+/// Validador para atualizaÃ§Ã£o de comentÃ¡rio
 /// </summary>
 public class UpdateCommentValidator : AbstractValidator<UpdateCommentRequest>
 {
     public UpdateCommentValidator()
     {
-        ValidateContent();
-    }
-
-    /// <summary>
-    /// Valida se o conteúdo foi fornecido e atende aos critérios mínimos
-    /// </summary>
-    private void ValidateContent()
-    {
-        RuleFor(x => x.Content)
-            .NotEmpty()
-            .WithMessage("Conteúdo é obrigatório.")
-            .MinimumLength(3)
-            .WithMessage("Conteúdo deve ter no mínimo 3 caracteres.")
-            .MaximumLength(2000)
-            .WithMessage("Conteúdo não pode exceder 2000 caracteres.");
+        RuleFor(x => x.Content).ValidCommentContent();
     }
 }
 
 /// <summary>
-/// Validador para atualizações de Variável
+/// Validador para atualizaÃ§Ã£o de variÃ¡vel
 /// </summary>
 public class UpdateVariableValidator : AbstractValidator<UpdateVariableRequest>
 {
     public UpdateVariableValidator()
     {
-        ValidateName();
-        ValidateDescription();
-        ValidateWeight();
-    }
-
-    /// <summary>
-    /// Valida se o nome foi fornecido e atende aos critérios mínimos
-    /// </summary>
-    private void ValidateName()
-    {
-        RuleFor(x => x.Name)
-            .NotEmpty()
-            .WithMessage("Nome é obrigatório.")
-            .MinimumLength(3)
-            .WithMessage("Nome deve ter no mínimo 3 caracteres.")
-            .MaximumLength(100)
-            .WithMessage("Nome não pode exceder 100 caracteres.");
-    }
-
-    /// <summary>
-    /// Valida se a descrição foi fornecida e atende aos critérios mínimos
-    /// </summary>
-    private void ValidateDescription()
-    {
-        RuleFor(x => x.Description)
-            .NotEmpty()
-            .WithMessage("Descrição é obrigatória.")
-            .MinimumLength(10)
-            .WithMessage("Descrição deve ter no mínimo 10 caracteres.")
-            .MaximumLength(500)
-            .WithMessage("Descrição não pode exceder 500 caracteres.");
-    }
-
-    /// <summary>
-    /// Valida se o peso está entre 0 e 1 (0% a 100%)
-    /// </summary>
-    private void ValidateWeight()
-    {
-        RuleFor(x => x.Weight)
-            .NotEmpty()
-            .WithMessage("Peso é obrigatório.")
-            .ExclusiveBetween(0, 1)
-            .WithMessage("Peso deve estar entre 0 e 1 (0% a 100%).");
+        RuleFor(x => x.Name).ValidName(100);
+        RuleFor(x => x.Description).ValidDescription(500);
+        RuleFor(x => x.Weight).ValidWeight();
     }
 }

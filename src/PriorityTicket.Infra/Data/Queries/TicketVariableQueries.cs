@@ -1,66 +1,34 @@
-using PriorityTicket.Domain.DTOs;
-using System.Globalization;
-using System.Text;
-
-namespace PriorityTicket.Infra.Data.Queries;
+﻿namespace PriorityTicket.Infra.Data.Queries;
 
 /// <summary>
-/// Queries para opera��es com ticket variables
+/// Queries para operações com variáveis de tickets (todas parametrizadas)
 /// </summary>
 public static class TicketVariableQueries
 {
-    public static string CreateTicketVariable(Guid ticketId, Guid variableId, int value, decimal weightApplied)
-    {
-        var sb = new StringBuilder();
+    /// <summary>
+    /// A variável nunca é apagada fisicamente (exclusão lógica), por isso o INNER JOIN
+    /// continua trazendo variáveis excluídas depois da criação do chamado.
+    /// </summary>
+    private const string Select = @"
+        SELECT
+            tv.id, tv.ticket_id, tv.variable_id, v.name AS variable_name, tv.value, tv.weight_applied,
+            (v.deleted_at IS NOT NULL) AS variable_deleted, tv.created_at
+        FROM priority_ticket.tb_ticket_variables tv
+        INNER JOIN priority_ticket.tb_variables v ON tv.variable_id = v.id";
 
-        sb.Append("INSERT INTO priority_ticket.tb_ticket_variables (ticket_id, variable_id, value, weight_applied, created_at) VALUES");
-        sb.Append($"('{ticketId}', '{variableId}', '{value}', '{weightApplied.ToString(CultureInfo.InvariantCulture)}', '{DateTime.Now}')");
-        sb.Append("RETURNING *;");
+    public const string Create = @"
+        INSERT INTO priority_ticket.tb_ticket_variables (ticket_id, variable_id, value, weight_applied)
+        VALUES (@TicketId, @VariableId, @Value, @Weight);";
 
-        var query = sb.ToString();
+    public const string GetByTicketId = Select + @"
+        WHERE tv.ticket_id = @TicketId
+        ORDER BY tv.weight_applied DESC, v.name;";
 
-        return query;
-    }
+    public const string GetByTicketIds = Select + @"
+        WHERE tv.ticket_id = ANY(@TicketIds)
+        ORDER BY tv.weight_applied DESC, v.name;";
 
-    public static string CreateTicketVariablesBatch(IEnumerable<CreateTicketVariableDto> ticketVariables)
-    {
-        var sb = new StringBuilder();
-        var variables = ticketVariables.ToList();
-
-        if (!variables.Any())
-            throw new ArgumentException("Lista de vari�veis n�o pode estar vazia.", nameof(ticketVariables));
-
-        sb.Append("INSERT INTO priority_ticket.tb_ticket_variables (ticket_id, variable_id, value, weight_applied, created_at)\nVALUES\n");
-
-        for (int i = 0; i < variables.Count; i++)
-        {
-            var tv = variables[i];
-            sb.Append($"('{tv.TicketId}', '{tv.VariableId}', '{tv.Value}', '{tv.Weight.ToString(CultureInfo.InvariantCulture)}', '{DateTime.Now}')");
-
-            if (i < variables.Count - 1)
-                sb.Append(",\n");
-        }
-
-        sb.Append("\nRETURNING *;");
-
-        return sb.ToString();
-    }
-
-    public static string GetByTicketId()
-    {
-        return $@"
-            SELECT 
-                tv.id, tv.ticket_id, tv.variable_id, v.name as variable_name, tv.value, tv.weight_applied, tv.created_at
-            FROM priority_ticket.tb_ticket_variables tv
-            INNER JOIN priority_ticket.tb_variables v ON tv.variable_id = v.id
-            WHERE tv.ticket_id = @TicketId
-            ORDER BY tv.created_at;";
-    }
-
-    public static string DeleteByTicketId()
-    {
-        return $@"
-            DELETE FROM priority_ticket.tb_ticket_variables
-            WHERE ticket_id = @TicketId;";
-    }
+    public const string DeleteByTicketId = @"
+        DELETE FROM priority_ticket.tb_ticket_variables
+        WHERE ticket_id = @TicketId;";
 }

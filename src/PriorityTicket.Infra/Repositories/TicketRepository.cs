@@ -1,4 +1,4 @@
-using PriorityTicket.Domain.DTOs;
+Ôªøusing PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Enums;
 using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Infra.Data.Queries;
@@ -6,7 +6,7 @@ using PriorityTicket.Infra.Data.Queries;
 namespace PriorityTicket.Infra.Repositories;
 
 /// <summary>
-/// RepositÛrio de tickets usando Dapper
+/// Reposit√≥rio de tickets usando Dapper
 /// </summary>
 public class TicketRepository : ITicketRepository
 {
@@ -20,82 +20,83 @@ public class TicketRepository : ITicketRepository
     }
 
     /// <summary>
-    /// Cria um novo ticket (sem as vari·veis, pois ser„o criadas separadamente)
+    /// Cria o ticket com status PendingPrioritization (as vari√°veis s√£o criadas separadamente)
     /// </summary>
     public async Task<TicketResponse> CreateAsync(CreateTicketRequest ticket)
     {
-        if (ticket == null)
-            throw new ArgumentNullException(nameof(ticket));
+        ArgumentNullException.ThrowIfNull(ticket);
 
-        var result = await _postgresRepository.QueryFirstOrDefaultAsync<TicketResponse>(ticket.CreateTicket());
+        var id = await _postgresRepository.QueryFirstOrDefaultAsync<Guid>(TicketQueries.Create, new
+        {
+            ticket.UserId,
+            ticket.Name,
+            ticket.Description,
+            Status = (int)StatusEnum.PendingPrioritization,
+            PriorityLevel = (int)PriorityLevelEnum.NotPrioritized
+        });
 
-        if (result == null)
+        if (id == Guid.Empty)
             throw new InvalidOperationException("Falha ao criar ticket.");
 
-        return result;
+        return (await GetByIdAsync(id))!;
     }
 
     /// <summary>
-    /// ObtÈm um ticket por ID
+    /// Obt√©m um ticket por ID com as vari√°veis (null quando n√£o existe)
     /// </summary>
     public async Task<TicketResponse?> GetByIdAsync(Guid id)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID È obrigatÛrio.", nameof(id));
+        var result = await _postgresRepository.QueryFirstOrDefaultAsync<TicketResponse>(TicketQueries.GetById, new { Id = id });
+        if (result is null)
+            return null;
 
-        var result = await _postgresRepository.QueryFirstOrDefaultAsync<TicketResponse>(
-            TicketQueries.GetById(),
-            new { Id = id }
-        );
-
-        if (result == null)
-            throw new InvalidOperationException("Falha ao buscar ticket por ID.");
-
-        // Carrega as vari·veis do ticket
-        var variables = await _ticketVariableRepository.GetByTicketIdAsync(id);
-        result.Variables = variables.ToList();
-
+        result.Variables = (await _ticketVariableRepository.GetByTicketIdAsync(id)).ToList();
         return result;
     }
 
     /// <summary>
-    /// ObtÈm todos os tickets
+    /// Lista paginada com filtros aplicados no banco
     /// </summary>
-    public async Task<PaginatedResponse<TicketResponse>> GetAllAsync(int page, int pageSize)
+    public async Task<PaginatedResponse<TicketResponse>> GetPagedAsync(int page, int pageSize, TicketFilter filter, Guid? userId = null)
     {
-        if (page < 1)
-            throw new ArgumentException("P·gina deve ser maior que 0.", nameof(page));
-        if (pageSize < 1)
-            throw new ArgumentException("PageSize deve ser maior que 0.", nameof(pageSize));
+        filter ??= new TicketFilter();
+        var search = string.IsNullOrWhiteSpace(filter.Search) ? null : filter.Search.Trim();
 
-        var offset = (page - 1) * pageSize;
+        var (pageQuery, countQuery) = TicketQueries.BuildPaged(
+            byUser: userId.HasValue,
+            byStatus: filter.Status.HasValue,
+            byPriority: filter.PriorityLevel.HasValue,
+            bySearch: search is not null);
 
-        // Buscar total de registros
-        var countResult = await _postgresRepository.QueryFirstOrDefaultAsync<dynamic>(TicketQueries.GetAllCount());
-        var totalItems = (int) countResult.total;
-
-        // Buscar dados paginados
-        var result = await _postgresRepository.GetAsync<TicketResponse>(
-            TicketQueries.GetAllPaginated(),
-            new { PageSize = pageSize, Offset = offset }
-        );
-
-        if (result == null)
-            throw new InvalidOperationException("Falha ao buscar tickets paginados.");
-
-        // Carrega as vari·veis para cada ticket
-        var ticketList = result.ToList();
-        foreach (var ticket in ticketList)
+        var parameters = new
         {
-            var variables = await _ticketVariableRepository.GetByTicketIdAsync(ticket.Id);
-            ticket.Variables = variables.ToList();
+            UserId = userId ?? Guid.Empty,
+            Status = filter.Status.HasValue ? (int)filter.Status.Value : 0,
+            PriorityLevel = filter.PriorityLevel.HasValue ? (int)filter.PriorityLevel.Value : 0,
+            Search = search is null ? string.Empty : $"%{EscapeLike(search)}%",
+            PageSize = pageSize,
+            Offset = (page - 1) * pageSize
+        };
+
+        var totalItems = (int)await _postgresRepository.QueryFirstOrDefaultAsync<long>(countQuery, parameters);
+        var tickets = (await _postgresRepository.GetAsync<TicketResponse>(pageQuery, parameters)).ToList();
+
+        // Carrega as vari√°veis de todos os tickets da p√°gina em uma √∫nica consulta
+        if (tickets.Count > 0)
+        {
+            var variables = (await _ticketVariableRepository.GetByTicketIdsAsync(tickets.Select(t => t.Id)))
+                .GroupBy(v => v.TicketId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            foreach (var ticket in tickets)
+                ticket.Variables = variables.TryGetValue(ticket.Id, out var list) ? list : new();
         }
 
-        var totalPages = (int) Math.Ceiling((double) totalItems / pageSize);
+        var totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
 
         return new PaginatedResponse<TicketResponse>
         {
-            Data = ticketList,
+            Data = tickets,
             Page = page,
             PageSize = pageSize,
             TotalItems = totalItems,
@@ -105,114 +106,37 @@ public class TicketRepository : ITicketRepository
         };
     }
 
-    /// <summary>
-    /// ObtÈm tickets de um usu·rio
-    /// </summary>
-    public async Task<PaginatedResponse<TicketResponse>> GetByUserIdAsync(Guid userId, int page, int pageSize)
-    {
-        if (userId == Guid.Empty)
-            throw new ArgumentException("UserId È obrigatÛrio.", nameof(userId));
-        if (page < 1)
-            throw new ArgumentException("P·gina deve ser maior que 0.", nameof(page));
-        if (pageSize < 1)
-            throw new ArgumentException("PageSize deve ser maior que 0.", nameof(pageSize));
-
-        var offset = (page - 1) * pageSize;
-
-        // Buscar total de registros para este usu·rio
-        var countResult = await _postgresRepository.QueryFirstOrDefaultAsync<dynamic>(
-            TicketQueries.GetByUserIdCount(),
-            new { UserId = userId }
-        );
-        var totalItems = (int) countResult.total;
-
-        // Buscar dados paginados
-        var result = await _postgresRepository.GetAsync<TicketResponse>(
-            TicketQueries.GetByUserIdPaginated(),
-            new { UserId = userId, PageSize = pageSize, Offset = offset }
-        );
-
-        if (result == null)
-            throw new InvalidOperationException("Falha ao buscar tickets do usu·rio paginados.");
-
-        // Carrega as vari·veis para cada ticket
-        var ticketList = result.ToList();
-        foreach (var ticket in ticketList)
-        {
-            var variables = await _ticketVariableRepository.GetByTicketIdAsync(ticket.Id);
-            ticket.Variables = variables.ToList();
-        }
-
-        var totalPages = (int) Math.Ceiling((double) totalItems / pageSize);
-
-        return new PaginatedResponse<TicketResponse>
-        {
-            Data = ticketList,
-            Page = page,
-            PageSize = pageSize,
-            TotalItems = totalItems,
-            TotalPages = totalPages,
-            HasNextPage = page < totalPages,
-            HasPreviousPage = page > 1
-        };
-    }
-
-    /// <summary>
-    /// Atualiza um ticket
-    /// </summary>
     public async Task UpdateAsync(UpdateTicketRequest ticket)
     {
-        if (ticket == null)
-            throw new ArgumentNullException(nameof(ticket));
+        ArgumentNullException.ThrowIfNull(ticket);
 
-        await _postgresRepository.UpdateAsync<TicketResponse>(ticket.UpdateTicket());
+        await _postgresRepository.ExecuteAsync(TicketQueries.Update, new
+        {
+            ticket.Id,
+            ticket.Name,
+            ticket.Description,
+            Status = (int)ticket.Status,
+            UserUpdatedId = ticket.UserId
+        });
     }
 
-    /// <summary>
-    /// Atualiza o status de um ticket
-    /// </summary>
-    public async Task UpdateStatusAsync(Guid ticketId, StatusEnum status, Guid? userUpdatedId = null)
-    {
-        if (ticketId == Guid.Empty)
-            throw new ArgumentException("TicketId È obrigatÛrio.", nameof(ticketId));
-
-        await _postgresRepository.UpdateAsync<TicketResponse>(
-            TicketQueries.UpdateStatus(),
-            new { Id = ticketId, Status = (int)status, UpdatedAt = DateTime.Now, UserUpdatedId = userUpdatedId }
-        );
-    }
-
-    /// <summary>
-    /// Atualiza a prioridade de um ticket
-    /// </summary>
     public async Task UpdatePriorityAsync(Guid ticketId, PriorityLevelEnum priorityLevel, decimal priorityScore, StatusEnum status)
     {
-        if (ticketId == Guid.Empty)
-            throw new ArgumentException("TicketId È obrigatÛrio.", nameof(ticketId));
-
-        await _postgresRepository.UpdateAsync<TicketResponse>(
-            TicketQueries.UpdatePriority(),
-            new { Id = ticketId, PriorityLevel = (int)priorityLevel, PriorityScore = priorityScore, Status = (int)status, UpdatedAt = DateTime.Now }
-        );
+        await _postgresRepository.ExecuteAsync(TicketQueries.UpdatePriority, new
+        {
+            Id = ticketId,
+            PriorityLevel = (int)priorityLevel,
+            PriorityScore = priorityScore,
+            Status = (int)status
+        });
     }
 
     /// <summary>
-    /// Deleta um ticket
+    /// Exclui o ticket (vari√°veis, coment√°rios e logs s√£o removidos em cascata)
     /// </summary>
     public async Task<bool> DeleteAsync(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID È obrigatÛrio.", nameof(id));
+        => await _postgresRepository.ExecuteAsync(TicketQueries.DeleteById, new { Id = id }) > 0;
 
-        // Primeiro deleta as vari·veis do ticket
-        await _ticketVariableRepository.DeleteByTicketIdAsync(id);
-
-        // Depois deleta o ticket
-        var result = await _postgresRepository.DeleteAsync<TicketResponse>(
-            TicketQueries.DeleteById(),
-            new { Id = id }
-        );
-
-        return result > 0;
-    }
+    private static string EscapeLike(string value)
+        => value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 }

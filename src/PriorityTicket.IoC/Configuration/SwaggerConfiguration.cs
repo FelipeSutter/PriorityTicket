@@ -6,23 +6,23 @@ using Microsoft.OpenApi.Models;
 namespace PriorityTicket.IoC.Configuration;
 
 /// <summary>
-/// Configuração do Swagger com suporte a autenticação JWT Bearer
+/// ConfiguraÃ§Ã£o do Swagger com suporte a autenticaÃ§Ã£o JWT Bearer
 /// </summary>
 public static class SwaggerConfiguration
 {
     /// <summary>
-    /// Configura o Swagger com suporte a autenticação JWT
+    /// Configura o Swagger com suporte a autenticaÃ§Ã£o JWT
     /// </summary>
     public static void ConfigureSwagger(this IServiceCollection services)
     {
         services.AddSwaggerGen(c =>
         {
-            // Informações gerais da API
+            // InformaÃ§Ãµes gerais da API
             c.SwaggerDoc("v1", new OpenApiInfo
             {
                 Title = "Priority Ticket API",
                 Version = "v1",
-                Description = "API para sistema de priorização de chamados de TI baseado em soma ponderada",
+                Description = "API para sistema de priorizaÃ§Ã£o de chamados de TI baseado em soma ponderada",
                 Contact = new OpenApiContact
                 {
                     Name = "Priority Ticket",
@@ -30,7 +30,7 @@ public static class SwaggerConfiguration
                 }
             });
 
-            // Definir o esquema de segurança JWT
+            // Definir o esquema de seguranÃ§a JWT
             c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
             {
                 Name = "Authorization",
@@ -38,10 +38,10 @@ public static class SwaggerConfiguration
                 Scheme = "Bearer",
                 BearerFormat = "JWT",
                 In = ParameterLocation.Header,
-                Description = "Insira o token JWT começando com 'Bearer ' (ex: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...)"
+                Description = "Insira o token JWT comeÃ§ando com 'Bearer ' (ex: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...)"
             });
 
-            // Aplicar o esquema de segurança globalmente
+            // Aplicar o esquema de seguranÃ§a globalmente
             c.AddSecurityRequirement(new OpenApiSecurityRequirement
             {
                 {
@@ -57,7 +57,7 @@ public static class SwaggerConfiguration
                 }
             });
 
-            // Incluir comentários XML (se existir arquivo)
+            // Incluir comentÃ¡rios XML (se existir arquivo)
             var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
             var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
             if (File.Exists(xmlPath))

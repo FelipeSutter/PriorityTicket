@@ -1,112 +1,125 @@
-using Microsoft.Extensions.DependencyInjection;
+ï»¿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using PriorityTicket.Domain.DTOs;
+using PriorityTicket.Domain.Enums;
+using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Domain.Interfaces.Services;
 
 namespace PriorityTicket.Application.HostedServices;
 
 /// <summary>
-/// Serviço hosted que processa a fila de priorização de tickets
-/// Herda de BackgroundService do .NET e executa continuamente em background
+/// ServiÃ§o hosted que processa a fila de priorizaÃ§Ã£o de tickets.
+/// Na inicializaÃ§Ã£o, reenfileira os chamados que ficaram pendentes (ex.: API reiniciada),
+/// jÃ¡ que a fila Ã© em memÃ³ria.
 /// </summary>
 public sealed class TicketPrioritizationHostedService : BackgroundService
 {
-    private readonly IServiceProvider _serviceProvider;
+    private const int MaxAttempts = 3;
+
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ITicketPrioritizationQueue _queue;
     private readonly ILogger<TicketPrioritizationHostedService> _logger;
 
     public TicketPrioritizationHostedService(
-        IServiceProvider serviceProvider,
+        IServiceScopeFactory scopeFactory,
+        ITicketPrioritizationQueue queue,
         ILogger<TicketPrioritizationHostedService> logger)
     {
-        _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+        _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
+        _queue = queue ?? throw new ArgumentNullException(nameof(queue));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
-    /// <summary>
-    /// Método executado quando o serviço é iniciado
-    /// </summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("Serviço de Priorização de Tickets iniciado.");
+        _logger.LogInformation("ServiÃ§o de PriorizaÃ§Ã£o de Tickets iniciado.");
 
-        try
-        {
-            await ProcessPrioritizationQueueAsync(stoppingToken);
-        }
-        catch (OperationCanceledException)
-        {
-            _logger.LogInformation("Serviço de Priorização de Tickets cancelado.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Erro crítico no Serviço de Priorização de Tickets.");
-            throw;
-        }
-    }
-
-    /// <summary>
-    /// Processa continuamente a fila de priorização de tickets
-    /// </summary>
-    private async Task ProcessPrioritizationQueueAsync(CancellationToken stoppingToken)
-    {
-        using var scope = _serviceProvider.CreateScope();
-        var queue = scope.ServiceProvider.GetRequiredService<ITicketPrioritizationQueue>();
-        var ticketService = scope.ServiceProvider.GetRequiredService<ITicketService>();
+        await RequeuePendingTicketsAsync(stoppingToken);
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            Guid? ticketId;
             try
             {
-                // Aguarda um ticket da fila com timeout
-                var ticketResponse = await queue.DequeueAsync(stoppingToken);
-
-                // Se nenhum ticket disponível, aguarda um pouco antes de tentar novamente
-                if (ticketResponse == null)
-                {
-                    await Task.Delay(1000, stoppingToken);
-                    continue;
-                }
-
-                _logger.LogInformation($"Processando priorização do ticket: {ticketResponse.Id}");
-
-                try
-                {
-                    // Chama o método de priorização do serviço
-                    var prioritizedTicket = await ticketService.PrioritizeTicketAsync(ticketResponse);
-
-                    _logger.LogInformation(
-                        $"Ticket {ticketResponse.Id} priorizado com sucesso. " +
-                        $"Nível: {prioritizedTicket.PriorityLevel}, Score: {prioritizedTicket.PriorityScore}");
-                }
-                catch (KeyNotFoundException ex)
-                {
-                    _logger.LogWarning(ex, $"Ticket {ticketResponse.Id} não encontrado. Ignorando.");
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, $"Erro ao priorizar ticket {ticketResponse.Id}.");
-                    // TODO: Implementar retry com DLQ (Dead Letter Queue)
-                }
+                ticketId = await _queue.DequeueAsync(stoppingToken);
             }
             catch (OperationCanceledException)
             {
-                // Cancelamento solicitado, sair do loop
                 break;
             }
-            catch (Exception ex)
+
+            if (ticketId is null)
+                break;
+
+            await ProcessWithRetryAsync(ticketId.Value, stoppingToken);
+        }
+
+        _logger.LogInformation("ServiÃ§o de PriorizaÃ§Ã£o de Tickets finalizado.");
+    }
+
+    /// <summary>
+    /// Processa um ticket com atÃ© 3 tentativas. Em caso de falha definitiva o chamado continua
+    /// como "Pendente priorizaÃ§Ã£o" e serÃ¡ reenfileirado na prÃ³xima inicializaÃ§Ã£o da API.
+    /// </summary>
+    private async Task ProcessWithRetryAsync(Guid ticketId, CancellationToken stoppingToken)
+    {
+        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        {
+            try
             {
-                _logger.LogError(ex, "Erro ao processar fila de priorização. Tentando novamente...");
-                await Task.Delay(5000, stoppingToken);
+                // Um scope por item: os serviÃ§os scoped nÃ£o ficam presos ao tempo de vida do worker
+                using var scope = _scopeFactory.CreateScope();
+                var ticketService = scope.ServiceProvider.GetRequiredService<ITicketService>();
+
+                var ticket = await ticketService.PrioritizeTicketAsync(ticketId);
+                _logger.LogInformation("Ticket {TicketId} priorizado. NÃ­vel: {Level}, Score: {Score}",
+                    ticketId, ticket.PriorityLevel, ticket.PriorityScore);
+                return;
+            }
+            catch (KeyNotFoundException)
+            {
+                _logger.LogWarning("Ticket {TicketId} nÃ£o encontrado (provavelmente excluÃ­do). Ignorando.", ticketId);
+                return;
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "Erro ao priorizar ticket {TicketId} (tentativa {Attempt}/{Max}).", ticketId, attempt, MaxAttempts);
+                if (attempt < MaxAttempts)
+                    await Task.Delay(TimeSpan.FromSeconds(2 * attempt), stoppingToken);
             }
         }
     }
 
-    /// <summary>
-    /// Método executado quando o serviço é parado
-    /// </summary>
-    public override async Task StopAsync(CancellationToken cancellationToken)
+    private async Task RequeuePendingTicketsAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("Parando Serviço de Priorização de Tickets...");
-        await base.StopAsync(cancellationToken);
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var repository = scope.ServiceProvider.GetRequiredService<ITicketRepository>();
+            var page = 1;
+            const int pageSize = 100;
+            var filter = new TicketFilter { Status = StatusEnum.PendingPrioritization };
+
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                var result = await repository.GetPagedAsync(page, pageSize, filter);
+                foreach (var ticket in result.Data)
+                    await _queue.EnqueueAsync(ticket.Id, stoppingToken);
+
+                if (!result.HasNextPage)
+                {
+                    if (result.TotalItems > 0)
+                        _logger.LogInformation("{Count} ticket(s) pendente(s) reenfileirado(s).", result.TotalItems);
+                    break;
+                }
+
+                page++;
+            }
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "NÃ£o foi possÃ­vel reenfileirar os tickets pendentes.");
+        }
     }
 }

@@ -1,6 +1,49 @@
-@PriorityTicket.API_HostAddress = http://localhost:5019
+# Requisições de exemplo (extensão REST Client do VS Code ou Visual Studio).
+# 1) Rode "login" e copie o token para @token.
+@host = https://localhost:7263/api
+@token = cole_aqui_o_token
 
-GET {{PriorityTicket.API_HostAddress}}/weatherforecast/
-Accept: application/json
+### Login (administrador inicial criado pelo script SQL)
+POST {{host}}/Authorization/login
+Content-Type: application/json
 
-###
+{
+  "email": "admin@priorityticket.com",
+  "password": "Admin@123"
+}
+
+### Cadastro público (role 0 = Usuário, 1 = Analista; 2 = Admin exige token de Admin)
+POST {{host}}/User/register
+Content-Type: application/json
+
+{
+  "name": "Felipe Sutter",
+  "email": "felipe.sutter@teste.com",
+  "role": 0,
+  "password": "Teste@123"
+}
+
+### Variáveis ativas
+GET {{host}}/Variable/list
+Authorization: Bearer {{token}}
+
+### Ranking de chamados (Analista/Admin) com filtros opcionais
+GET {{host}}/Ticket?page=1&pageSize=10&status=1&priorityLevel=3&search=login
+Authorization: Bearer {{token}}
+
+### Meus chamados
+GET {{host}}/Ticket/user?page=1&pageSize=10
+Authorization: Bearer {{token}}
+
+### Criar chamado (troque os variableId pelos da listagem de variáveis)
+POST {{host}}/Ticket
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Não estou conseguindo logar na plataforma de pagamentos",
+  "description": "Ao tentar entrar, a plataforma retorna erro 500.",
+  "variables": [
+    { "variableId": "00000000-0000-0000-0000-000000000000", "value": 4 }
+  ]
+}

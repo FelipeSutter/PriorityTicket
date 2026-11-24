@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace PriorityTicket.Domain.DTOs;
 
 /// <summary>
-/// DTO para atualizar uma vari·vel
+/// DTO para atualizar uma vari√°vel
 /// </summary>
 public class UpdateVariableRequest : VariableBase
 {

@@ -3,7 +3,7 @@ using PriorityTicket.Domain.Bases;
 namespace PriorityTicket.Domain.DTOs;
 
 /// <summary>
-/// DTO para resposta de coment·rio
+/// DTO para resposta de coment√°rio
 /// </summary>
 public class CommentResponse : CommentBase
 {
@@ -12,5 +12,5 @@ public class CommentResponse : CommentBase
     public Guid UserId { get; set; }
     public string UserName { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
-    public DateTime UpdatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }

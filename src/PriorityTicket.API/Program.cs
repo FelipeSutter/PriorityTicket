@@ -1,37 +1,42 @@
-using Microsoft.IdentityModel.Tokens;
+ï»¿using Microsoft.IdentityModel.Tokens;
+using PriorityTicket.API.Filters;
 using PriorityTicket.IoC.Configuration;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Adicionar serviços
-builder.Services.AddControllers();
+// Controllers + tratamento global de exceÃ§Ãµes
+builder.Services.AddControllers(options => options.Filters.Add<ApiExceptionFilter>());
 builder.Services.AddEndpointsApiExplorer();
 
-// Configuração do Swagger com autenticação JWT
+// Swagger com autenticaÃ§Ã£o JWT
 builder.Services.ConfigureSwagger();
 
-// Configuração do PostgreSQL
+// PostgreSQL + Dapper
 builder.Services.ConfigurePostgres();
 builder.Services.ConfigureDapperSnakeCase();
 
-// Injeção de dependências
+// InjeÃ§Ã£o de dependÃªncias
 builder.Services.StartDependencyInjection();
 
-// Configurar CORS para permitir requisições do frontend
+// CORS: somente as origens configuradas em Cors:AllowedOrigins
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
-    {
-        policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
-    });
+        policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod());
 });
 
-// Configurar autenticação JWT com validação de token
+// AutenticaÃ§Ã£o JWT. Em produÃ§Ã£o, informe os valores por variÃ¡veis de ambiente
+// (Jwt__SecretKey, Postgres__ConnectionString) em vez de deixÃ¡-los no appsettings.json.
 var jwtSettings = builder.Configuration.GetSection("Jwt");
-var secretKey = jwtSettings["SecretKey"] ?? throw new InvalidOperationException("JWT:SecretKey não configurada");
-var issuer = jwtSettings["Issuer"] ?? throw new InvalidOperationException("JWT:Issuer não configurado");
-var audience = jwtSettings["Audience"] ?? throw new InvalidOperationException("JWT:Audience não configurado");
+var secretKey = jwtSettings["SecretKey"];
+if (string.IsNullOrWhiteSpace(secretKey) || Encoding.UTF8.GetByteCount(secretKey) < 32)
+    throw new InvalidOperationException(
+        "Jwt:SecretKey nÃ£o configurada ou com menos de 32 caracteres. Defina a variÃ¡vel de ambiente Jwt__SecretKey.");
+
+var issuer = jwtSettings["Issuer"] ?? throw new InvalidOperationException("Jwt:Issuer nÃ£o configurado.");
+var audience = jwtSettings["Audience"] ?? throw new InvalidOperationException("Jwt:Audience nÃ£o configurado.");
 
 builder.Services.AddAuthentication("Bearer")
     .AddJwtBearer("Bearer", options =>
@@ -53,7 +58,6 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline
 app.UseSwaggerConfiguration();
 
 app.UseHttpsRedirection();

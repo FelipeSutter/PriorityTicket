@@ -1,10 +1,7 @@
-using PriorityTicket.Domain.DTOs;
+ï»¿using PriorityTicket.Domain.DTOs;
 
 namespace PriorityTicket.Domain.Interfaces.Repositories;
 
-/// <summary>
-/// Contrato para o repositório de comentários
-/// </summary>
 public interface ICommentRepository
 {
     Task<CommentResponse> CreateAsync(CreateCommentRequest comment);

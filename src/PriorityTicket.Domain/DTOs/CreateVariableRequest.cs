@@ -3,7 +3,7 @@ using PriorityTicket.Domain.Bases;
 namespace PriorityTicket.Domain.DTOs;
 
 /// <summary>
-/// DTO para criar uma nova vari·vel
+/// DTO para criar uma nova vari√°vel
 /// </summary>
 public class CreateVariableRequest : VariableBase
 {

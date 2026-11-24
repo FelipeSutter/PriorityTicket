@@ -1,11 +1,11 @@
-using PriorityTicket.Domain.DTOs;
+ï»¿using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Infra.Data.Queries;
 
 namespace PriorityTicket.Infra.Repositories;
 
 /// <summary>
-/// Repositório de variáveis usando Dapper
+/// RepositÃ³rio de variÃ¡veis usando Dapper (somente variÃ¡veis ativas)
 /// </summary>
 public class VariableRepository : IVariableRepository
 {
@@ -16,91 +16,61 @@ public class VariableRepository : IVariableRepository
         _postgresRepository = postgresRepository ?? throw new ArgumentNullException(nameof(postgresRepository));
     }
 
-    /// <summary>
-    /// Cria uma nova variável
-    /// </summary>
     public async Task<VariableResponse> CreateAsync(CreateVariableRequest variable)
     {
-        if (variable == null)
-            throw new ArgumentNullException(nameof(variable));
+        ArgumentNullException.ThrowIfNull(variable);
 
-        var result = await _postgresRepository.QueryFirstOrDefaultAsync<VariableResponse>(variable.CreateVariable());
+        var result = await _postgresRepository.QueryFirstOrDefaultAsync<VariableResponse>(VariableQueries.Create, new
+        {
+            variable.Name,
+            variable.Description,
+            variable.Weight
+        });
 
-        return result ?? throw new InvalidOperationException("Falha ao criar variável.");
+        return result ?? throw new InvalidOperationException("Falha ao criar variÃ¡vel.");
     }
 
-    /// <summary>
-    /// Obtém uma variável por ID
-    /// </summary>
-    public async Task<VariableResponse?> GetByIdAsync(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
+    public Task<VariableResponse?> GetByIdAsync(Guid id)
+        => _postgresRepository.QueryFirstOrDefaultAsync<VariableResponse>(VariableQueries.GetById, new { Id = id });
 
-        var result = await _postgresRepository.QueryFirstOrDefaultAsync<VariableResponse>(VariableQueries.GetById(), new { Id = id });
+    public Task<IEnumerable<VariableResponse>> GetAllAsync()
+        => _postgresRepository.GetAsync<VariableResponse>(VariableQueries.GetAll);
 
-        return result ?? throw new InvalidOperationException("Falha ao buscar variável por ID.");
-    }
-
-    /// <summary>
-    /// Obtém todas as variáveis
-    /// </summary>
-    public async Task<IEnumerable<VariableResponse>> GetAllAsync()
-    {
-        var result = await _postgresRepository.GetAsync<VariableResponse>(VariableQueries.GetAll());
-
-        return result ?? throw new InvalidOperationException("Falha ao buscar todas as variáveis.");
-    }
-
-    /// <summary>
-    /// Obtém múltiplas variáveis por uma lista de IDs
-    /// </summary>
     public async Task<IEnumerable<VariableResponse>> GetByIdListAsync(IEnumerable<Guid> ids)
     {
-        if (ids == null || !ids.Any())
-            throw new ArgumentException("Lista de IDs é obrigatória.", nameof(ids));
+        var idArray = ids?.Distinct().ToArray() ?? Array.Empty<Guid>();
+        if (idArray.Length == 0)
+            return Enumerable.Empty<VariableResponse>();
 
-        var result = await _postgresRepository.GetAsync<VariableResponse>(
-            VariableQueries.GetByIdList(),
-            new { Ids = ids.ToArray() }
-        );
-
-        return result ?? new List<VariableResponse>();
+        return await _postgresRepository.GetAsync<VariableResponse>(VariableQueries.GetByIdList, new { Ids = idArray });
     }
 
-    /// <summary>
-    /// Atualiza uma variável
-    /// </summary>
     public async Task UpdateAsync(UpdateVariableRequest variable)
     {
-        if (variable == null)
-            throw new ArgumentNullException(nameof(variable));
+        ArgumentNullException.ThrowIfNull(variable);
 
-        await _postgresRepository.UpdateAsync<VariableResponse>(variable.UpdateVariable());
+        await _postgresRepository.ExecuteAsync(VariableQueries.Update, new
+        {
+            variable.Id,
+            variable.Name,
+            variable.Description,
+            variable.Weight
+        });
     }
 
-    /// <summary>
-    /// Deleta uma variável
-    /// </summary>
     public async Task<bool> DeleteAsync(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID é obrigatório.", nameof(id));
+        => await _postgresRepository.ExecuteAsync(VariableQueries.SoftDelete, new { Id = id }) > 0;
 
-        var result = await _postgresRepository.DeleteAsync<VariableResponse>(VariableQueries.DeleteById(), new { Id = id });
-        return result > 0;
+    public async Task<bool> NameExistsAsync(string name, Guid? ignoreId = null)
+    {
+        var query = VariableQueries.NameExists + (ignoreId.HasValue ? " AND id <> @IgnoreId;" : ";");
+        var count = await _postgresRepository.QueryFirstOrDefaultAsync<int>(query, new { Name = name, IgnoreId = ignoreId ?? Guid.Empty });
+        return count > 0;
     }
 
-    /// <summary>
-    /// Verifica se um nome de variável já existe
-    /// </summary>
-    public async Task<bool> NameExistsAsync(string name)
+    public async Task<decimal> GetActiveWeightSumAsync(Guid? ignoreId = null)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            throw new ArgumentException("Nome é obrigatório.", nameof(name));
-
-        var result = await _postgresRepository.QueryFirstOrDefaultAsync<VariableResponse>(VariableQueries.GetByName(), new { Name = name });
-
-        return result != null;
+        var query = VariableQueries.ActiveWeightSum + (ignoreId.HasValue ? " AND id <> @IgnoreId;" : ";");
+        return await _postgresRepository.QueryFirstOrDefaultAsync<decimal>(query, new { IgnoreId = ignoreId ?? Guid.Empty });
     }
 }

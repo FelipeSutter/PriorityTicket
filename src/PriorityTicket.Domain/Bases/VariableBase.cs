@@ -1,7 +1,7 @@
 namespace PriorityTicket.Domain.Bases;
 
 /// <summary>
-/// Classe base para DTO de vari·veis
+/// Classe base para DTO de vari√°veis
 /// </summary>
 public abstract class VariableBase
 {

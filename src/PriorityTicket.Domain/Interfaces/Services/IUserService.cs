@@ -4,11 +4,13 @@ namespace PriorityTicket.Domain.Interfaces.Services;
 
 public interface IUserService
 {
-    Task<UserResponse> RegisterAsync(CreateUserRequest request);
+    /// <summary>
+    /// Cadastro. Somente um administrador autenticado pode criar outro administrador.
+    /// </summary>
+    Task<UserResponse> RegisterAsync(CreateUserRequest request, CurrentUser? currentUser);
     Task<UserResponse> GetByIdAsync(Guid id);
     Task<IEnumerable<UserResponse>> GetAllAsync();
-    Task<UserResponse> UpdateAsync(Guid id, UpdateUserRequest request);
+    Task<UserResponse> UpdateAsync(Guid id, UpdateUserRequest request, CurrentUser currentUser);
     Task ChangePasswordAsync(Guid userId, ChangePasswordRequest request);
-    Task<bool> DeleteAsync(Guid id);
+    Task<bool> DeleteAsync(Guid id, CurrentUser currentUser);
 }
-

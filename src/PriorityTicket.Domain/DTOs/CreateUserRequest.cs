@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace PriorityTicket.Domain.DTOs;
 
 /// <summary>
-/// DTO para criar um novo usu·rio
+/// DTO para criar um novo usu√°rio
 /// </summary>
 public class CreateUserRequest : UserBase
 {

@@ -1,7 +1,7 @@
 namespace PriorityTicket.Domain.DTOs;
 
 /// <summary>
-/// DTO genérico para respostas paginadas
+/// DTO genÃ©rico para respostas paginadas
 /// </summary>
 public class PaginatedResponse<T>
 {

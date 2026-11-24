@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace PriorityTicket.Domain.DTOs;
 
 /// <summary>
-/// DTO para criar um novo coment·rio
+/// DTO para criar um novo coment√°rio
 /// </summary>
 public class CreateCommentRequest : CommentBase
 {

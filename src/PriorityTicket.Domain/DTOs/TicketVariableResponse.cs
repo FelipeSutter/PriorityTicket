@@ -10,6 +10,15 @@ public class TicketVariableResponse
     public Guid VariableId { get; set; }
     public string VariableName { get; set; } = string.Empty;
     public int Value { get; set; }
+
+    /// <summary>
+    /// Peso da variável no momento em que o chamado foi criado
+    /// </summary>
     public decimal WeightApplied { get; set; }
+
+    /// <summary>
+    /// Indica se a variável foi excluída depois que o chamado foi criado
+    /// </summary>
+    public bool VariableDeleted { get; set; }
     public DateTime CreatedAt { get; set; }
 }

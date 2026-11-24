@@ -3,8 +3,13 @@ using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Domain.Interfaces.Services;
 
 namespace PriorityTicket.Application.Services;
+
+/// <summary>
+/// Serviço de autenticação (login com JWT)
+/// </summary>
 public class AuthorizationService : IAuthorizationService
 {
+    private const string InvalidCredentials = "Email ou senha inválidos.";
 
     private readonly IUserRepository _userRepository;
     private readonly IPasswordService _passwordService;
@@ -18,30 +23,22 @@ public class AuthorizationService : IAuthorizationService
     }
 
     /// <summary>
-    /// Realiza login do usuário
+    /// Realiza login do usuário. Email inexistente e senha errada devolvem a mesma mensagem (HTTP 401).
     /// </summary>
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
+        ArgumentNullException.ThrowIfNull(request);
 
         if (string.IsNullOrWhiteSpace(request.Email))
             throw new ArgumentException("Email é obrigatório.", nameof(request.Email));
         if (string.IsNullOrWhiteSpace(request.Password))
             throw new ArgumentException("Senha é obrigatória.", nameof(request.Password));
 
-        // Busca o usuário por email
-        var user = await _userRepository.GetByEmailAsync(request.Email);
-        if (user == null)
-            throw new UnauthorizedAccessException("Email ou senha inválidos.");
+        var user = await _userRepository.GetByEmailAsync(request.Email.Trim());
+        if (user is null || !_passwordService.VerifyPassword(request.Password, user.PasswordHash))
+            throw new UnauthorizedAccessException(InvalidCredentials);
 
-        // Valida a senha
-        var passwordValid = _passwordService.VerifyPassword(request.Password, user.PasswordHash);
-        if (!passwordValid)
-            throw new UnauthorizedAccessException("Email ou senha inválidos.");
-
-        // Gera o token JWT
-        var token = _jwtTokenService.GenerateToken(user);
+        var (token, expiresAt) = _jwtTokenService.GenerateToken(user);
 
         return new LoginResponse
         {
@@ -50,7 +47,7 @@ public class AuthorizationService : IAuthorizationService
             Email = user.Email,
             Token = token,
             Role = user.Role.ToString(),
-            ExpiresAt = DateTime.UtcNow.AddHours(1)
+            ExpiresAt = expiresAt
         };
     }
 }

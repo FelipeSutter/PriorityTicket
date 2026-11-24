@@ -1,14 +1,16 @@
-using PriorityTicket.Domain.DTOs;
+Ôªøusing PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Domain.Interfaces.Services;
 
 namespace PriorityTicket.Application.Services;
 
 /// <summary>
-/// ServiÁo de aplicaÁ„o para gerenciar vari·veis
+/// Servi√ßo de aplica√ß√£o para gerenciar vari√°veis
 /// </summary>
 public class VariableService : IVariableService
 {
+    private const decimal MaxTotalWeight = 1m;
+
     private readonly IVariableRepository _variableRepository;
 
     public VariableService(IVariableRepository variableRepository)
@@ -17,75 +19,65 @@ public class VariableService : IVariableService
     }
 
     /// <summary>
-    /// Cria uma nova vari·vel
+    /// Cria uma vari√°vel. A soma dos pesos das vari√°veis ativas n√£o pode passar de 1.0.
     /// </summary>
     public async Task<VariableResponse> CreateAsync(CreateVariableRequest request)
     {
-        // Verifica se o nome j· existe
-        var nameExists = await _variableRepository.NameExistsAsync(request.Name);
-        if (nameExists)
-            throw new InvalidOperationException($"Vari·vel com nome '{request.Name}' j· existe.");
+        request.Name = request.Name.Trim();
+        request.Description = request.Description.Trim();
 
-        var result = await _variableRepository.CreateAsync(request);
-        return result;
+        if (await _variableRepository.NameExistsAsync(request.Name))
+            throw new InvalidOperationException($"Vari√°vel com nome '{request.Name}' j√° existe.");
+
+        await EnsureWeightAvailableAsync(request.Weight);
+
+        return await _variableRepository.CreateAsync(request);
     }
 
-    /// <summary>
-    /// ObtÈm uma vari·vel por ID
-    /// </summary>
     public async Task<VariableResponse> GetByIdAsync(Guid id)
-    {
-        var variable = await _variableRepository.GetByIdAsync(id);
-        if (variable == null)
-            throw new KeyNotFoundException($"Vari·vel com ID '{id}' n„o encontrada.");
+        => await _variableRepository.GetByIdAsync(id)
+           ?? throw new KeyNotFoundException($"Vari√°vel com ID '{id}' n√£o encontrada.");
 
-        return variable;
-    }
+    public Task<IEnumerable<VariableResponse>> GetAllAsync() => _variableRepository.GetAllAsync();
 
     /// <summary>
-    /// ObtÈm todas as vari·veis
-    /// </summary>
-    public async Task<IEnumerable<VariableResponse>> GetAllAsync()
-    {
-        var variables = await _variableRepository.GetAllAsync();
-        return variables;
-    }
-
-    /// <summary>
-    /// Atualiza uma vari·vel
+    /// Atualiza uma vari√°vel. Chamados j√° criados mant√™m o peso aplicado na cria√ß√£o
+    /// (o novo peso s√≥ √© usado em novos chamados e na reprioriza√ß√£o).
     /// </summary>
     public async Task<VariableResponse> UpdateAsync(Guid id, UpdateVariableRequest request)
     {
-        // ObtÈm a vari·vel existente
-        var variable = await _variableRepository.GetByIdAsync(id);
-        if (variable == null)
-            throw new KeyNotFoundException($"Vari·vel com ID '{id}' n„o encontrada.");
+        await GetByIdAsync(id);
 
-        // Verifica se o novo nome j· existe em outra vari·vel
-        if (variable.Name != request.Name)
-        {
-            var nameExists = await _variableRepository.NameExistsAsync(request.Name);
-            if (nameExists)
-                throw new InvalidOperationException($"Vari·vel com nome '{request.Name}' j· existe.");
-        }
+        request.Name = request.Name.Trim();
+        request.Description = request.Description.Trim();
+
+        if (await _variableRepository.NameExistsAsync(request.Name, ignoreId: id))
+            throw new InvalidOperationException($"Vari√°vel com nome '{request.Name}' j√° existe.");
+
+        await EnsureWeightAvailableAsync(request.Weight, ignoreId: id);
 
         request.Id = id;
         await _variableRepository.UpdateAsync(request);
 
-        // Retorna a vari·vel atualizada
-        var updatedVariable = await _variableRepository.GetByIdAsync(id);
-        return updatedVariable ?? throw new InvalidOperationException("Falha ao atualizar vari·vel.");
+        return await GetByIdAsync(id);
     }
 
     /// <summary>
-    /// Deleta uma vari·vel
+    /// Exclus√£o l√≥gica: a vari√°vel some da cria√ß√£o de novos chamados, mas continua nos chamados j√° criados
     /// </summary>
     public async Task<bool> DeleteAsync(Guid id)
     {
-        var variable = await _variableRepository.GetByIdAsync(id);
-        if (variable == null)
-            throw new KeyNotFoundException($"Vari·vel com ID '{id}' n„o encontrada.");
-
+        await GetByIdAsync(id);
         return await _variableRepository.DeleteAsync(id);
+    }
+
+    private async Task EnsureWeightAvailableAsync(decimal weight, Guid? ignoreId = null)
+    {
+        var othersSum = await _variableRepository.GetActiveWeightSumAsync(ignoreId);
+        var available = MaxTotalWeight - othersSum;
+
+        if (weight > available)
+            throw new InvalidOperationException(
+                $"A soma dos pesos das vari√°veis n√£o pode ultrapassar 1.00. Peso dispon√≠vel: {Math.Max(available, 0):0.00}.");
     }
 }

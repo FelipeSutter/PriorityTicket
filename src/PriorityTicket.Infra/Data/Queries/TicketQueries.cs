@@ -1,134 +1,74 @@
-using PriorityTicket.Domain.DTOs;
-using PriorityTicket.Domain.Enums;
-using System.Text;
-
-namespace PriorityTicket.Infra.Data.Queries;
+﻿namespace PriorityTicket.Infra.Data.Queries;
 
 /// <summary>
-/// Queries para opera��es com tickets
+/// Queries para operações com tickets (todas parametrizadas)
 /// </summary>
 public static class TicketQueries
 {
-    public static string CreateTicket(this CreateTicketRequest request)
+    /// <summary>
+    /// SELECT com os dados do criador e do analista responsável
+    /// </summary>
+    private const string SelectWithUsers = @"
+        SELECT
+            t.id, t.user_id, u.name AS user_name, u.email AS user_email,
+            t.name, t.description, t.status, t.priority_level, t.priority_score,
+            t.created_at, t.updated_at,
+            t.user_updated_id, uu.name AS user_updated_name, uu.email AS user_updated_email
+        FROM priority_ticket.tb_ticket t
+        INNER JOIN priority_ticket.tb_user u ON u.id = t.user_id
+        LEFT JOIN priority_ticket.tb_user uu ON uu.id = t.user_updated_id";
+
+    /// <summary>
+    /// Ranking: chamados ativos antes dos finalizados (Resolvido, Fechado, Cancelado),
+    /// depois nível de prioridade, score e, em caso de empate, o mais antigo primeiro.
+    /// Chamados ainda não priorizados (nível -1) ficam no fim do grupo ativo.
+    /// </summary>
+    private const string RankingOrder = @"
+        ORDER BY
+            CASE WHEN t.status IN (3, 4, 5) THEN 1 ELSE 0 END,
+            t.priority_level DESC,
+            t.priority_score DESC,
+            t.created_at ASC";
+
+    public const string Create = @"
+        INSERT INTO priority_ticket.tb_ticket (user_id, name, description, status, priority_level, priority_score)
+        VALUES (@UserId, @Name, @Description, @Status, @PriorityLevel, 0)
+        RETURNING id;";
+
+    public const string Update = @"
+        UPDATE priority_ticket.tb_ticket
+        SET name = @Name, description = @Description, status = @Status,
+            user_updated_id = @UserUpdatedId, updated_at = NOW()
+        WHERE id = @Id;";
+
+    public const string UpdatePriority = @"
+        UPDATE priority_ticket.tb_ticket
+        SET priority_level = @PriorityLevel, priority_score = @PriorityScore, status = @Status, updated_at = NOW()
+        WHERE id = @Id;";
+
+    public const string GetById = SelectWithUsers + @"
+        WHERE t.id = @Id;";
+
+    public const string DeleteById = @"
+        DELETE FROM priority_ticket.tb_ticket
+        WHERE id = @Id;";
+
+    /// <summary>
+    /// Monta a consulta paginada e a de contagem com os filtros informados.
+    /// Os valores sempre vão como parâmetros (@UserId, @Status, @PriorityLevel, @Search).
+    /// </summary>
+    public static (string Page, string Count) BuildPaged(bool byUser, bool byStatus, bool byPriority, bool bySearch)
     {
-        var sb = new StringBuilder();
+        var conditions = new List<string>();
+        if (byUser) conditions.Add("t.user_id = @UserId");
+        if (byStatus) conditions.Add("t.status = @Status");
+        if (byPriority) conditions.Add("t.priority_level = @PriorityLevel");
+        if (bySearch) conditions.Add("(t.name ILIKE @Search OR t.description ILIKE @Search)");
 
-        sb.Append("INSERT INTO priority_ticket.tb_ticket (user_id, name, description, status, priority_level, priority_score, created_at, updated_at) VALUES");
-        sb.Append($"('{request.UserId}', '{request.Name}', '{request.Description}', '{(int)StatusEnum.PendingPrioritization}', '{(int)PriorityLevelEnum.NotPrioritized}', '0', '{DateTime.Now}', '{DateTime.Now}')");
-        sb.Append("RETURNING *;");
+        var where = conditions.Count > 0 ? " WHERE " + string.Join(" AND ", conditions) : string.Empty;
 
-        var query = sb.ToString();
-
-        return query;
-    }
-
-    public static string UpdateTicket(this UpdateTicketRequest request)
-    {
-        var sb = new StringBuilder();
-
-        sb.AppendLine("UPDATE priority_ticket.tb_ticket");
-        sb.AppendLine($"SET name = '{request.Name}', description = '{request.Description}', status = '{request.Status}', user_updated_id = '{request.UserId}', updated_at = '{DateTime.Now}'");
-        sb.AppendLine($"WHERE id = '{request.Id}'");
-        sb.AppendLine("RETURNING *;");
-
-        var query = sb.ToString();
-
-        return query;
-    }
-
-    public static string GetById()
-    {
-        return $@"
-            SELECT 
-                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
-            FROM priority_ticket.tb_ticket
-            WHERE id = @Id;";
-    }
-
-    public static string GetAll()
-    {
-        return $@"
-            SELECT 
-                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
-            FROM priority_ticket.tb_ticket
-            ORDER BY priority_level DESC, created_at DESC;";
-    }
-
-    public static string GetByUserId()
-    {
-        return $@"
-            SELECT 
-                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
-            FROM priority_ticket.tb_ticket
-            WHERE user_id = @UserId
-            ORDER BY created_at DESC;";
-    }
-
-    public static string GetByIdList()
-    {
-        return $@"
-            SELECT 
-                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
-            FROM priority_ticket.tb_ticket
-            WHERE id = ANY(@Ids);";
-    }
-
-    public static string UpdateStatus()
-    {
-        return $@"
-            UPDATE priority_ticket.tb_ticket
-            SET status = @Status, updated_at = @UpdatedAt, user_updated_id = @UserUpdatedId
-            WHERE id = @Id;";
-    }
-
-    public static string UpdatePriority()
-    {
-        return $@"
-            UPDATE priority_ticket.tb_ticket
-            SET priority_level = @PriorityLevel, priority_score = @PriorityScore, status = @Status, updated_at = @UpdatedAt
-            WHERE id = @Id;";
-    }
-
-    public static string DeleteById()
-    {
-        return $@"
-            DELETE FROM priority_ticket.tb_ticket
-            WHERE id = @Id;";
-    }
-
-    public static string GetAllPaginated()
-    {
-        return $@"
-            SELECT 
-                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
-            FROM priority_ticket.tb_ticket
-            ORDER BY priority_level DESC, created_at DESC
-            LIMIT @PageSize OFFSET @Offset;";
-    }
-
-    public static string GetAllCount()
-    {
-        return $@"
-            SELECT COUNT(*) as total
-            FROM priority_ticket.tb_ticket;";
-    }
-
-    public static string GetByUserIdPaginated()
-    {
-        return $@"
-            SELECT 
-                id, user_id, name, description, status, priority_level, priority_score, created_at, updated_at, user_updated_id
-            FROM priority_ticket.tb_ticket
-            WHERE user_id = @UserId
-            ORDER BY created_at DESC
-            LIMIT @PageSize OFFSET @Offset;";
-    }
-
-    public static string GetByUserIdCount()
-    {
-        return $@"
-            SELECT COUNT(*) as total
-            FROM priority_ticket.tb_ticket
-            WHERE user_id = @UserId;";
+        var page = SelectWithUsers + where + RankingOrder + " LIMIT @PageSize OFFSET @Offset;";
+        var count = "SELECT COUNT(*) FROM priority_ticket.tb_ticket t" + where + ";";
+        return (page, count);
     }
 }

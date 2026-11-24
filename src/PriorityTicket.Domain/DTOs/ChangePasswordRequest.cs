@@ -1,7 +1,7 @@
 namespace PriorityTicket.Domain.DTOs;
 
 /// <summary>
-/// DTO para alterar senha de usu·rio
+/// DTO para alterar senha de usu√°rio
 /// </summary>
 public class ChangePasswordRequest
 {

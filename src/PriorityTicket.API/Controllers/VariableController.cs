@@ -1,178 +1,73 @@
-namespace PriorityTicket.API.Controllers;
-
-using Microsoft.AspNetCore.Authorization;
+ï»¿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PriorityTicket.API.Validation;
 using PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Interfaces.Services;
 
+namespace PriorityTicket.API.Controllers;
+
 /// <summary>
-/// Controller para gerenciar variáveis de priorização
+/// Controller para gerenciar variÃ¡veis de priorizaÃ§Ã£o
 /// </summary>
-[ApiController]
-[Route("api/[controller]")]
 [Authorize]
-public class VariableController : ControllerBase
+public class VariableController : ApiControllerBase
 {
     private readonly IVariableService _variableService;
-    private readonly VariableValidator _variableValidator;
-    private readonly UpdateVariableValidator _updateVariableValidator;
 
     public VariableController(IVariableService variableService)
     {
         _variableService = variableService ?? throw new ArgumentNullException(nameof(variableService));
-        _variableValidator = new VariableValidator();
-        _updateVariableValidator = new UpdateVariableValidator();
     }
 
     /// <summary>
-    /// Cria uma nova variável
+    /// Cria uma variÃ¡vel (Admin). A soma dos pesos das variÃ¡veis ativas nÃ£o pode passar de 1.00.
     /// </summary>
     [HttpPost]
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult<VariableResponse>> Create([FromBody] CreateVariableRequest request)
     {
-        // Valida o request usando FluentValidation
-        var validationResult = await _variableValidator.ValidateAsync(request);
-        if (!validationResult.IsValid)
-        {
-            return BadRequest(new
-            {
-                message = "Validação falhou.",
-                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
-                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
-            });
-        }
+        if (await ValidateAsync(new VariableValidator(), request) is { } invalid)
+            return invalid;
 
-        try
-        {
-            var result = await _variableService.CreateAsync(request);
-            return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        var result = await _variableService.CreateAsync(request);
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
     /// <summary>
-    /// Obtém uma variável por ID
+    /// ObtÃ©m uma variÃ¡vel ativa por ID
     /// </summary>
-    [HttpGet("{id}")]
+    [HttpGet("{id:guid}")]
     public async Task<ActionResult<VariableResponse>> GetById(Guid id)
-    {
-        try
-        {
-            var result = await _variableService.GetByIdAsync(id);
-            return Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
+        => Ok(await _variableService.GetByIdAsync(id));
 
     /// <summary>
-    /// Obtém todas as variáveis
+    /// Lista as variÃ¡veis ativas
     /// </summary>
     [HttpGet("list")]
     public async Task<ActionResult<IEnumerable<VariableResponse>>> GetAll()
-    {
-        try
-        {
-            var result = await _variableService.GetAllAsync();
-            return Ok(result);
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
-    }
+        => Ok(await _variableService.GetAllAsync());
 
     /// <summary>
-    /// Atualiza uma variável
+    /// Atualiza uma variÃ¡vel (Admin)
     /// </summary>
-    [HttpPut("{id}")]
+    [HttpPut("{id:guid}")]
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult<VariableResponse>> Update(Guid id, [FromBody] UpdateVariableRequest request)
     {
-        // Valida o request usando FluentValidation
-        var validationResult = await _updateVariableValidator.ValidateAsync(request);
-        if (!validationResult.IsValid)
-        {
-            return BadRequest(new
-            {
-                message = "Validação falhou.",
-                errors = validationResult.Errors.GroupBy(e => e.PropertyName)
-                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToList())
-            });
-        }
+        if (await ValidateAsync(new UpdateVariableValidator(), request) is { } invalid)
+            return invalid;
 
-        try
-        {
-            var result = await _variableService.UpdateAsync(id, request);
-            return Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        return Ok(await _variableService.UpdateAsync(id, request));
     }
 
     /// <summary>
-    /// Deleta uma variável
+    /// Exclui uma variÃ¡vel (Admin). ExclusÃ£o lÃ³gica: os chamados jÃ¡ criados continuam com ela.
     /// </summary>
-    [HttpDelete("{id}")]
+    [HttpDelete("{id:guid}")]
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult> Delete(Guid id)
     {
-        try
-        {
-            var result = await _variableService.DeleteAsync(id);
-            if (!result)
-                return NotFound(new { message = "Variável não encontrada." });
-
-            return NoContent();
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        await _variableService.DeleteAsync(id);
+        return NoContent();
     }
 }

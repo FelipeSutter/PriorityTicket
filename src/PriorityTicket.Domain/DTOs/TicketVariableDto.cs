@@ -1,7 +1,7 @@
 namespace PriorityTicket.Domain.DTOs;
 
 /// <summary>
-/// DTO para representar uma vari·vel sendo adicionada a um ticket
+/// DTO para representar uma vari√°vel sendo adicionada a um ticket
 /// </summary>
 public class TicketVariableDto
 {

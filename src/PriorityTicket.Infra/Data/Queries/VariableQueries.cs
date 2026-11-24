@@ -1,81 +1,51 @@
-using PriorityTicket.Domain.DTOs;
-using System.Globalization;
-using System.Text;
-
-namespace PriorityTicket.Infra.Data.Queries;
+﻿namespace PriorityTicket.Infra.Data.Queries;
 
 /// <summary>
-/// Queries para opera��es com vari�veis
+/// Queries para operações com variáveis (todas parametrizadas).
+/// Variáveis excluídas (deleted_at preenchido) não aparecem em nenhuma consulta daqui.
 /// </summary>
 public static class VariableQueries
 {
-    public static string CreateVariable(this CreateVariableRequest request)
-    {
-        var sb = new StringBuilder();
+    private const string Columns = "id, name, description, weight, created_at, updated_at";
 
-        sb.AppendLine("INSERT INTO priority_ticket.tb_variables (name, description, weight) VALUES");
-        sb.AppendLine($"('{request.Name}', '{request.Description}', {request.Weight.ToString(CultureInfo.InvariantCulture)})");
-        sb.AppendLine("RETURNING *;");
+    public const string Create = $@"
+        INSERT INTO priority_ticket.tb_variables (name, description, weight)
+        VALUES (@Name, @Description, @Weight)
+        RETURNING {Columns};";
 
-        var query = sb.ToString();
+    public const string Update = @"
+        UPDATE priority_ticket.tb_variables
+        SET name = @Name, description = @Description, weight = @Weight, updated_at = NOW()
+        WHERE id = @Id AND deleted_at IS NULL;";
 
-        return query;
-    }
+    public const string GetById = $@"
+        SELECT {Columns}
+        FROM priority_ticket.tb_variables
+        WHERE id = @Id AND deleted_at IS NULL;";
 
-    public static string UpdateVariable(this UpdateVariableRequest request)
-    {
-        var sb = new StringBuilder();
+    public const string GetAll = $@"
+        SELECT {Columns}
+        FROM priority_ticket.tb_variables
+        WHERE deleted_at IS NULL
+        ORDER BY weight DESC, name;";
 
-        sb.AppendLine("UPDATE priority_ticket.tb_variables");
-        sb.AppendLine($"SET name = '{request.Name}', description = '{request.Description}', weight = {request.Weight.ToString(CultureInfo.InvariantCulture)}, updated_at = '{DateTime.Now}'");
-        sb.AppendLine($"WHERE id = '{request.Id}'");
-        sb.AppendLine("RETURNING *;");
+    public const string GetByIdList = $@"
+        SELECT {Columns}
+        FROM priority_ticket.tb_variables
+        WHERE id = ANY(@Ids) AND deleted_at IS NULL;";
 
-        var query = sb.ToString();
+    public const string SoftDelete = @"
+        UPDATE priority_ticket.tb_variables
+        SET deleted_at = NOW(), updated_at = NOW()
+        WHERE id = @Id AND deleted_at IS NULL;";
 
-        return query;
-    }
+    public const string NameExists = @"
+        SELECT COUNT(1)
+        FROM priority_ticket.tb_variables
+        WHERE LOWER(name) = LOWER(@Name) AND deleted_at IS NULL";
 
-    public static string GetById()
-    {
-        return $@"
-            SELECT 
-                id, name, description, weight, created_at, updated_at
-            FROM priority_ticket.tb_variables
-            WHERE id = @Id;";
-    }
-
-    public static string GetAll()
-    {
-        return $@"
-            SELECT 
-                id, name, description, weight, created_at, updated_at
-            FROM priority_ticket.tb_variables
-            ORDER BY created_at DESC;";
-    }
-
-    public static string GetByIdList()
-    {
-        return $@"
-            SELECT 
-                id, name, description, weight, created_at, updated_at
-            FROM priority_ticket.tb_variables
-            WHERE id = ANY(@Ids);";
-    }
-
-    public static string GetByName()
-    {
-        return $@"
-            SELECT 
-                id, name, description, weight, created_at, updated_at
-            FROM priority_ticket.tb_variables
-            WHERE name = @Name;";
-    }
-
-    public static string DeleteById()
-    {
-        return $@"
-            DELETE FROM priority_ticket.tb_variables
-            WHERE id = @Id;";
-    }
+    public const string ActiveWeightSum = @"
+        SELECT COALESCE(SUM(weight), 0)
+        FROM priority_ticket.tb_variables
+        WHERE deleted_at IS NULL";
 }

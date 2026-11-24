@@ -1,84 +1,53 @@
-﻿using PriorityTicket.Domain.DTOs;
-using System.Text;
+﻿namespace PriorityTicket.Infra.Data.Queries;
 
-namespace PriorityTicket.Infra.Data.Queries;
+/// <summary>
+/// Queries para operações com usuários (todas parametrizadas)
+/// </summary>
 public static class UserQueries
 {
+    private const string PublicColumns = "id, name, email, role, created_at, updated_at";
 
-    public static string CreateUser(this CreateUserRequest request) 
-    {
-        var sb = new StringBuilder();
+    public const string Create = $@"
+        INSERT INTO priority_ticket.tb_user (name, email, password_hash, role)
+        VALUES (@Name, @Email, @PasswordHash, @Role)
+        RETURNING {PublicColumns};";
 
-        sb.AppendLine("INSERT INTO priority_ticket.tb_user (name, email, password_hash, role) VALUES");
-        sb.AppendLine($"('{request.Name}', '{request.Email}', '{request.PasswordHash}', '{(int)request.Role}')");
-        sb.AppendLine("RETURNING *;");
+    public const string Update = @"
+        UPDATE priority_ticket.tb_user
+        SET name = @Name, email = @Email, role = @Role, updated_at = NOW()
+        WHERE id = @Id;";
 
-        var query = sb.ToString();
+    public const string GetById = $@"
+        SELECT {PublicColumns}
+        FROM priority_ticket.tb_user
+        WHERE id = @Id;";
 
-        return query;
-    }
+    public const string GetLoginById = $@"
+        SELECT {PublicColumns}, password_hash
+        FROM priority_ticket.tb_user
+        WHERE id = @Id;";
 
-    public static string UpdateUser(this UpdateUserRequest request)
-    {
-        var sb = new StringBuilder();
+    public const string GetByEmail = $@"
+        SELECT {PublicColumns}, password_hash
+        FROM priority_ticket.tb_user
+        WHERE LOWER(email) = LOWER(@Email);";
 
-        sb.AppendLine("UPDATE priority_ticket.tb_user");
-        sb.AppendLine($"SET name = '{request.Name}', email = '{request.Email}', role = '{(int)request.Role}', updated_at = '{DateTime.Now}'");
-        sb.AppendLine($"WHERE id = '{request.Id}'");
-        sb.AppendLine("RETURNING *;");
+    public const string GetAll = $@"
+        SELECT {PublicColumns}
+        FROM priority_ticket.tb_user
+        ORDER BY created_at DESC;";
 
-        var query = sb.ToString();
+    public const string Delete = @"
+        DELETE FROM priority_ticket.tb_user
+        WHERE id = @Id;";
 
-        return query;
-    }
+    public const string EmailExists = @"
+        SELECT COUNT(1)
+        FROM priority_ticket.tb_user
+        WHERE LOWER(email) = LOWER(@Email);";
 
-    public static string GetById()
-    {
-        return $@"
-            SELECT 
-                id, name, email, role, created_at, updated_at
-            FROM priority_ticket.tb_user
-            WHERE id = @Id;";
-    }
-
-    public static string GetByEmail()
-    {
-        return $@"
-            SELECT 
-                id, name, email, password_hash, role, created_at, updated_at
-            FROM priority_ticket.tb_user
-            WHERE email = @Email;";
-    }
-
-    public static string GetAll()
-    {
-        return $@"
-            SELECT 
-                id, name, email, password_hash, role, created_at, updated_at
-            FROM priority_ticket.tb_user
-            ORDER BY created_at DESC;";
-    }
-
-    public static string DeleteUser()
-    {
-        return $@"
-            DELETE FROM priority_ticket.tb_user
-            WHERE id = @Id;";
-    }
-
-    public static string GetEmailExistence()
-    {
-        return $@"
-            SELECT COUNT(1) FROM priority_ticket.tb_user
-            WHERE email = @Email;";
-    }
-
-    public static string ChangePassword()
-    {
-        return $@"
-            UPDATE priority_ticket.tb_user
-            SET password_hash = @NewPasswordHash, updated_at = '{DateTime.Now}'
-            WHERE id = @Id
-            RETURNING *;";
-    }
+    public const string ChangePassword = @"
+        UPDATE priority_ticket.tb_user
+        SET password_hash = @NewPasswordHash, updated_at = NOW()
+        WHERE id = @Id;";
 }

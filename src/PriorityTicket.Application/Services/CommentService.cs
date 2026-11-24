@@ -1,111 +1,90 @@
-using PriorityTicket.Domain.DTOs;
+Ôªøusing PriorityTicket.Domain.DTOs;
+using PriorityTicket.Domain.Exceptions;
 using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Domain.Interfaces.Services;
 
 namespace PriorityTicket.Application.Services;
 
 /// <summary>
-/// ServiÁo de aplicaÁ„o para gerenciar coment·rios
+/// Servi√ßo de aplica√ß√£o para gerenciar coment√°rios.
+/// Comenta quem pode ver o chamado (criador, analistas e admins);
+/// s√≥ o autor edita ou exclui o pr√≥prio coment√°rio.
 /// </summary>
 public class CommentService : ICommentService
 {
     private readonly ICommentRepository _commentRepository;
     private readonly ITicketRepository _ticketRepository;
-    private readonly IUserRepository _userRepository;
 
-    public CommentService(
-        ICommentRepository commentRepository,
-        ITicketRepository ticketRepository,
-        IUserRepository userRepository
-    )
+    public CommentService(ICommentRepository commentRepository, ITicketRepository ticketRepository)
     {
         _commentRepository = commentRepository ?? throw new ArgumentNullException(nameof(commentRepository));
         _ticketRepository = ticketRepository ?? throw new ArgumentNullException(nameof(ticketRepository));
-        _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
     }
 
-    /// <summary>
-    /// Cria um novo coment·rio
-    /// </summary>
-    public async Task<CommentResponse> CreateAsync(CreateCommentRequest request)
+    public async Task<CommentResponse> CreateAsync(CreateCommentRequest request, CurrentUser currentUser)
     {
-        // Valida se o ticket existe
-        var ticket = await _ticketRepository.GetByIdAsync(request.TicketId);
-        if (ticket == null)
-            throw new KeyNotFoundException($"Ticket com ID '{request.TicketId}' n„o encontrado.");
+        ArgumentNullException.ThrowIfNull(request);
 
-        // Valida se o usu·rio existe
-        var user = await _userRepository.GetByIdAsync(request.UserId);
-        if (user == null)
-            throw new KeyNotFoundException($"Usu·rio com ID '{request.UserId}' n„o encontrado.");
+        await EnsureCanAccessTicketAsync(request.TicketId, currentUser);
 
-        // Cria o coment·rio
-        var result = await _commentRepository.CreateAsync(request);
-        return result;
+        request.UserId = currentUser.Id;
+        request.Content = request.Content.Trim();
+        return await _commentRepository.CreateAsync(request);
     }
 
-    /// <summary>
-    /// ObtÈm um coment·rio por ID
-    /// </summary>
-    public async Task<CommentResponse> GetByIdAsync(Guid id)
+    public async Task<CommentResponse> GetByIdAsync(Guid id, CurrentUser currentUser)
     {
-        var comment = await _commentRepository.GetByIdAsync(id);
-        if (comment == null)
-            throw new KeyNotFoundException($"Coment·rio com ID '{id}' n„o encontrado.");
-
+        var comment = await GetExistingAsync(id);
+        await EnsureCanAccessTicketAsync(comment.TicketId, currentUser);
         return comment;
     }
 
-    /// <summary>
-    /// ObtÈm todos os coment·rios
-    /// </summary>
-    public async Task<IEnumerable<CommentResponse>> GetAllAsync()
+    public Task<IEnumerable<CommentResponse>> GetAllAsync() => _commentRepository.GetAllAsync();
+
+    public async Task<IEnumerable<CommentResponse>> GetByTicketIdAsync(Guid ticketId, CurrentUser currentUser)
     {
-        var comments = await _commentRepository.GetAllAsync();
-        return comments;
+        await EnsureCanAccessTicketAsync(ticketId, currentUser);
+        return await _commentRepository.GetByTicketIdAsync(ticketId);
     }
 
-    /// <summary>
-    /// ObtÈm coment·rios de um ticket
-    /// </summary>
-    public async Task<IEnumerable<CommentResponse>> GetByTicketIdAsync(Guid ticketId)
+    public async Task<CommentResponse> UpdateAsync(Guid id, UpdateCommentRequest request, CurrentUser currentUser)
     {
-        // Valida se o ticket existe
-        var ticket = await _ticketRepository.GetByIdAsync(ticketId);
-        if (ticket == null)
-            throw new KeyNotFoundException($"Ticket com ID '{ticketId}' n„o encontrado.");
+        ArgumentNullException.ThrowIfNull(request);
 
-        var comments = await _commentRepository.GetByTicketIdAsync(ticketId);
-        return comments;
-    }
-
-    /// <summary>
-    /// Atualiza um coment·rio
-    /// </summary>
-    public async Task<CommentResponse> UpdateAsync(Guid id, UpdateCommentRequest request)
-    {
-        // Verifica se o coment·rio existe
-        var comment = await _commentRepository.GetByIdAsync(id);
-        if (comment == null)
-            throw new KeyNotFoundException($"Coment·rio com ID '{id}' n„o encontrado.");
+        var comment = await GetExistingAsync(id);
+        EnsureIsAuthor(comment, currentUser, "editar");
 
         request.Id = id;
+        request.Content = request.Content.Trim();
         await _commentRepository.UpdateAsync(request);
 
-        // Retorna o coment·rio atualizado
-        var updatedComment = await _commentRepository.GetByIdAsync(id);
-        return updatedComment!;
+        return await GetExistingAsync(id);
     }
 
-    /// <summary>
-    /// Deleta um coment·rio
-    /// </summary>
-    public async Task<bool> DeleteAsync(Guid id)
+    public async Task<bool> DeleteAsync(Guid id, CurrentUser currentUser)
     {
-        var comment = await _commentRepository.GetByIdAsync(id);
-        if (comment == null)
-            throw new KeyNotFoundException($"Coment·rio com ID '{id}' n„o encontrado.");
+        var comment = await GetExistingAsync(id);
+        EnsureIsAuthor(comment, currentUser, "excluir");
 
         return await _commentRepository.DeleteAsync(id);
+    }
+
+    private async Task<CommentResponse> GetExistingAsync(Guid id)
+        => await _commentRepository.GetByIdAsync(id)
+           ?? throw new KeyNotFoundException($"Coment√°rio com ID '{id}' n√£o encontrado.");
+
+    private async Task EnsureCanAccessTicketAsync(Guid ticketId, CurrentUser currentUser)
+    {
+        var ticket = await _ticketRepository.GetByIdAsync(ticketId)
+            ?? throw new KeyNotFoundException($"Ticket com ID '{ticketId}' n√£o encontrado.");
+
+        if (!currentUser.IsStaff && ticket.UserId != currentUser.Id)
+            throw new ForbiddenAccessException("Voc√™ n√£o tem permiss√£o para acessar este chamado.");
+    }
+
+    private static void EnsureIsAuthor(CommentResponse comment, CurrentUser currentUser, string action)
+    {
+        if (comment.UserId != currentUser.Id)
+            throw new ForbiddenAccessException($"Voc√™ s√≥ pode {action} os seus pr√≥prios coment√°rios.");
     }
 }

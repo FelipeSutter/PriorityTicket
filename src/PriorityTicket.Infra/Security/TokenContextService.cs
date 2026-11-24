@@ -1,11 +1,13 @@
-using Microsoft.AspNetCore.Http;
+Ôªøusing Microsoft.AspNetCore.Http;
+using PriorityTicket.Domain.DTOs;
+using PriorityTicket.Domain.Enums;
 using PriorityTicket.Domain.Interfaces.Services;
 using System.Security.Claims;
 
 namespace PriorityTicket.Infra.Security;
 
 /// <summary>
-/// ServiÁo para extrair informaÁıes do token JWT do contexto HTTP
+/// Servi√ßo para extrair informa√ß√µes do token JWT do contexto HTTP
 /// </summary>
 public class TokenContextService : ITokenContextService
 {
@@ -16,70 +18,57 @@ public class TokenContextService : ITokenContextService
         _httpContextAccessor = httpContextAccessor ?? throw new ArgumentNullException(nameof(httpContextAccessor));
     }
 
-    /// <summary>
-    /// ObtÈm o ID do usu·rio a partir do token JWT
-    /// </summary>
     public Guid GetUserId()
     {
-        var principal = GetClaimsPrincipal();
-        var userIdClaim = principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var userIdClaim = GetClaimsPrincipal().FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
         if (string.IsNullOrWhiteSpace(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
-            throw new InvalidOperationException("N„o foi possÌvel extrair o ID do usu·rio do token.");
+            throw new UnauthorizedAccessException("N√£o foi poss√≠vel extrair o ID do usu√°rio do token.");
 
         return userId;
     }
 
-    /// <summary>
-    /// ObtÈm o email do usu·rio a partir do token JWT
-    /// </summary>
     public string GetUserEmail()
-    {
-        var principal = GetClaimsPrincipal();
-        var email = principal?.FindFirst(ClaimTypes.Email)?.Value;
+        => GetClaimsPrincipal().FindFirst(ClaimTypes.Email)?.Value
+           ?? throw new UnauthorizedAccessException("N√£o foi poss√≠vel extrair o email do usu√°rio do token.");
 
-        if (string.IsNullOrWhiteSpace(email))
-            throw new InvalidOperationException("N„o foi possÌvel extrair o email do usu·rio do token.");
-
-        return email;
-    }
-
-    /// <summary>
-    /// ObtÈm o nome do usu·rio a partir do token JWT
-    /// </summary>
     public string GetUserName()
-    {
-        var principal = GetClaimsPrincipal();
-        var name = principal?.FindFirst(ClaimTypes.Name)?.Value;
+        => GetClaimsPrincipal().FindFirst(ClaimTypes.Name)?.Value
+           ?? throw new UnauthorizedAccessException("N√£o foi poss√≠vel extrair o nome do usu√°rio do token.");
 
-        if (string.IsNullOrWhiteSpace(name))
-            throw new InvalidOperationException("N„o foi possÌvel extrair o nome do usu·rio do token.");
-
-        return name;
-    }
-
-    /// <summary>
-    /// ObtÈm a role do usu·rio a partir do token JWT
-    /// </summary>
     public string GetUserRole()
-    {
-        var principal = GetClaimsPrincipal();
-        var role = principal?.FindFirst(ClaimTypes.Role)?.Value;
-
-        if (string.IsNullOrWhiteSpace(role))
-            throw new InvalidOperationException("N„o foi possÌvel extrair a role do usu·rio do token.");
-
-        return role;
-    }
+        => GetClaimsPrincipal().FindFirst(ClaimTypes.Role)?.Value
+           ?? throw new UnauthorizedAccessException("N√£o foi poss√≠vel extrair a role do usu√°rio do token.");
 
     /// <summary>
-    /// ObtÈm o ClaimsPrincipal do contexto HTTP atual
+    /// Id e role do usu√°rio autenticado
     /// </summary>
+    public CurrentUser GetCurrentUser()
+        => TryGetCurrentUser() ?? throw new UnauthorizedAccessException("Usu√°rio n√£o autenticado.");
+
+    /// <summary>
+    /// Usu√°rio autenticado ou null quando a requisi√ß√£o √© an√¥nima/inv√°lida
+    /// </summary>
+    public CurrentUser? TryGetCurrentUser()
+    {
+        var principal = _httpContextAccessor.HttpContext?.User;
+        if (principal?.Identity?.IsAuthenticated != true)
+            return null;
+
+        var idClaim = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var roleClaim = principal.FindFirst(ClaimTypes.Role)?.Value;
+
+        if (!Guid.TryParse(idClaim, out var id) || !Enum.TryParse<RoleEnum>(roleClaim, out var role))
+            return null;
+
+        return new CurrentUser(id, role);
+    }
+
     public ClaimsPrincipal GetClaimsPrincipal()
     {
         var httpContext = _httpContextAccessor.HttpContext;
-        if (httpContext?.User == null)
-            throw new InvalidOperationException("Contexto HTTP n„o disponÌvel ou usu·rio n„o autenticado.");
+        if (httpContext?.User?.Identity?.IsAuthenticated != true)
+            throw new UnauthorizedAccessException("Contexto HTTP n√£o dispon√≠vel ou usu√°rio n√£o autenticado.");
 
         return httpContext.User;
     }

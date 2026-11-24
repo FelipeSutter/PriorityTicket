@@ -1,11 +1,13 @@
-namespace PriorityTicket.Application.Services;
-
-using PriorityTicket.Domain.DTOs;
+Ôªøusing PriorityTicket.Domain.DTOs;
+using PriorityTicket.Domain.Enums;
+using PriorityTicket.Domain.Exceptions;
 using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Domain.Interfaces.Services;
 
+namespace PriorityTicket.Application.Services;
+
 /// <summary>
-/// ServiÁo de aplicaÁ„o para gerenciar usu·rios
+/// Servi√ßo de aplica√ß√£o para gerenciar usu√°rios
 /// </summary>
 public class UserService : IUserService
 {
@@ -19,109 +21,95 @@ public class UserService : IUserService
     }
 
     /// <summary>
-    /// Registra um novo usu·rio
+    /// Registra um novo usu√°rio. O cadastro p√∫blico s√≥ cria Usu√°rio ou Analista;
+    /// somente um administrador autenticado pode criar outro administrador.
     /// </summary>
-    public async Task<UserResponse> RegisterAsync(CreateUserRequest request)
+    public async Task<UserResponse> RegisterAsync(CreateUserRequest request, CurrentUser? currentUser)
     {
-        // Verifica se o email j· existe
-        var emailExists = await _userRepository.EmailExistsAsync(request.Email);
-        if (emailExists)
-            throw new InvalidOperationException($"Email '{request.Email}' j· est· em uso.");
+        ArgumentNullException.ThrowIfNull(request);
 
-        // Faz hash da senha
+        if (request.Role == RoleEnum.Admin && currentUser?.IsAdmin != true)
+            throw new ForbiddenAccessException("Somente administradores podem cadastrar outros administradores.");
+
+        request.Name = request.Name.Trim();
+        request.Email = request.Email.Trim();
+
+        if (await _userRepository.EmailExistsAsync(request.Email))
+            throw new InvalidOperationException($"Email '{request.Email}' j√° est√° em uso.");
+
         request.PasswordHash = _passwordService.HashPassword(request.PasswordHash);
 
-        // Salva no repositÛrio
-        var createdUser = await _userRepository.CreateAsync(request);
-        return createdUser;
+        return await _userRepository.CreateAsync(request);
     }
 
-    /// <summary>
-    /// ObtÈm um usu·rio por ID
-    /// </summary>
     public async Task<UserResponse> GetByIdAsync(Guid id)
-    {
-        var user = await _userRepository.GetByIdAsync(id);
-        if (user == null)
-            throw new KeyNotFoundException($"Usu·rio com ID '{id}' n„o encontrado.");
+        => await _userRepository.GetByIdAsync(id)
+           ?? throw new KeyNotFoundException($"Usu√°rio com ID '{id}' n√£o encontrado.");
 
-        return user;
-    }
+    public Task<IEnumerable<UserResponse>> GetAllAsync() => _userRepository.GetAllAsync();
 
     /// <summary>
-    /// ObtÈm todos os usu·rios
+    /// Atualiza nome/e-mail (o pr√≥prio usu√°rio ou um admin) e role (somente admin).
+    /// Quando a role n√£o √© enviada, a role atual √© mantida.
     /// </summary>
-    public async Task<IEnumerable<UserResponse>> GetAllAsync()
+    public async Task<UserResponse> UpdateAsync(Guid id, UpdateUserRequest request, CurrentUser currentUser)
     {
-        var users = await _userRepository.GetAllAsync();
-        return users;
-    }
+        ArgumentNullException.ThrowIfNull(request);
 
-    /// <summary>
-    /// Atualiza um usu·rio
-    /// </summary>
-    public async Task<UserResponse> UpdateAsync(Guid id, UpdateUserRequest request)
-    {
-        // ObtÈm o usu·rio existente
-        var user = await _userRepository.GetByIdAsync(id);
-        if (user == null)
-            throw new KeyNotFoundException($"Usu·rio com ID '{id}' n„o encontrado.");
+        if (currentUser.Id != id && !currentUser.IsAdmin)
+            throw new ForbiddenAccessException("Voc√™ s√≥ pode alterar os seus pr√≥prios dados.");
 
-        // Verifica se o novo email j· existe em outro usu·rio
-        if (user.Email != request.Email)
+        var user = await GetByIdAsync(id);
+
+        var newRole = request.Role ?? user.Role;
+        if (newRole != user.Role)
         {
-            var emailExists = await _userRepository.EmailExistsAsync(request.Email);
-            if (emailExists)
-                throw new InvalidOperationException($"Email '{request.Email}' j· est· em uso.");
+            if (!currentUser.IsAdmin)
+                throw new ForbiddenAccessException("Somente administradores podem alterar a fun√ß√£o de um usu√°rio.");
+            if (currentUser.Id == id)
+                throw new InvalidOperationException("Voc√™ n√£o pode alterar a sua pr√≥pria fun√ß√£o.");
         }
 
-        // Salva as alteraÁıes
+        request.Name = request.Name.Trim();
+        request.Email = request.Email.Trim();
+
+        if (!string.Equals(user.Email, request.Email, StringComparison.OrdinalIgnoreCase)
+            && await _userRepository.EmailExistsAsync(request.Email))
+            throw new InvalidOperationException($"Email '{request.Email}' j√° est√° em uso.");
+
         request.Id = id;
+        request.Role = newRole;
         await _userRepository.UpdateAsync(request);
 
-        // Atualiza as propriedades
-        user.Name = request.Name;
-        user.Email = request.Email;
-        user.Role = request.Role;
-        user.UpdatedAt = DateTime.Now;
-
-        return user;
+        return await GetByIdAsync(id);
     }
 
     /// <summary>
-    /// Deleta um usu·rio
+    /// Exclui um usu√°rio (somente admin; n√£o √© poss√≠vel excluir a si mesmo).
+    /// Os chamados que ele assumiu ficam sem analista respons√°vel.
     /// </summary>
-    public async Task<bool> DeleteAsync(Guid id)
+    public async Task<bool> DeleteAsync(Guid id, CurrentUser currentUser)
     {
-        var user = await _userRepository.GetByIdAsync(id);
-        if (user == null)
-            throw new KeyNotFoundException($"Usu·rio com ID '{id}' n„o encontrado.");
+        if (currentUser.Id == id)
+            throw new InvalidOperationException("Voc√™ n√£o pode excluir o seu pr√≥prio usu√°rio.");
 
+        await GetByIdAsync(id);
         return await _userRepository.DeleteAsync(id);
     }
 
     /// <summary>
-    /// Altera a senha de um usu·rio
+    /// Altera a senha do usu√°rio autenticado
     /// </summary>
     public async Task ChangePasswordAsync(Guid userId, ChangePasswordRequest request)
     {
-        if (request == null)
-            throw new ArgumentNullException(nameof(request));
+        ArgumentNullException.ThrowIfNull(request);
 
-        // ObtÈm o usu·rio
-        var userLogin = await _userRepository.GetByEmailAsync((await _userRepository.GetByIdAsync(userId)).Email);
-        if (userLogin == null)
-            throw new KeyNotFoundException($"Usu·rio com ID '{userId}' n„o encontrado.");
+        var userLogin = await _userRepository.GetLoginByIdAsync(userId)
+            ?? throw new KeyNotFoundException($"Usu√°rio com ID '{userId}' n√£o encontrado.");
 
-        // Valida a senha atual
-        var isPasswordValid = _passwordService.VerifyPassword(request.CurrentPassword, userLogin.PasswordHash);
-        if (!isPasswordValid)
-            throw new InvalidOperationException("Senha atual inv·lida.");
+        if (!_passwordService.VerifyPassword(request.CurrentPassword, userLogin.PasswordHash))
+            throw new ArgumentException("Senha atual inv√°lida.");
 
-        // Faz hash da nova senha
-        var newPasswordHash = _passwordService.HashPassword(request.NewPassword);
-
-        // Atualiza a senha
-        await _userRepository.ChangePasswordAsync(userId, newPasswordHash);
+        await _userRepository.ChangePasswordAsync(userId, _passwordService.HashPassword(request.NewPassword));
     }
 }

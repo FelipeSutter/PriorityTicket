@@ -1,15 +1,27 @@
-using PriorityTicket.Domain.DTOs;
+Ôªøusing PriorityTicket.Domain.DTOs;
 using PriorityTicket.Domain.Enums;
+using PriorityTicket.Domain.Exceptions;
 using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Domain.Interfaces.Services;
 
 namespace PriorityTicket.Application.Services;
 
 /// <summary>
-/// ServiÁo de aplicaÁ„o para gerenciar tickets
+/// Servi√ßo de aplica√ß√£o para gerenciar tickets
 /// </summary>
 public class TicketService : ITicketService
 {
+    /// <summary>
+    /// Status que analistas/administradores podem definir manualmente
+    /// (PendingPrioritization e Reprioritized s√£o definidos pelo sistema)
+    /// </summary>
+    public static readonly IReadOnlySet<StatusEnum> ManualStatuses = new HashSet<StatusEnum>
+    {
+        StatusEnum.Open, StatusEnum.InProgress, StatusEnum.Resolved, StatusEnum.Closed, StatusEnum.Cancelled
+    };
+
+    private const int MaxPageSize = 100;
+
     private readonly ITicketRepository _ticketRepository;
     private readonly ITicketVariableRepository _ticketVariableRepository;
     private readonly IVariableRepository _variableRepository;
@@ -23,8 +35,7 @@ public class TicketService : ITicketService
         IVariableRepository variableRepository,
         IPrioritizationService prioritizationService,
         ITicketPrioritizationQueue prioritizationQueue,
-        ITicketStatusLogRepository ticketStatusLogRepository
-    )
+        ITicketStatusLogRepository ticketStatusLogRepository)
     {
         _ticketRepository = ticketRepository ?? throw new ArgumentNullException(nameof(ticketRepository));
         _ticketVariableRepository = ticketVariableRepository ?? throw new ArgumentNullException(nameof(ticketVariableRepository));
@@ -35,260 +46,220 @@ public class TicketService : ITicketService
     }
 
     /// <summary>
-    /// Cria um novo ticket com vari·veis associadas (retorna imediatamente, priorizaÁ„o È assÌncrona)
+    /// Cria um novo ticket com vari√°veis (retorna imediatamente; a prioriza√ß√£o √© ass√≠ncrona)
     /// </summary>
     public async Task<TicketResponse> CreateAsync(CreateTicketRequest request)
     {
-        // Busca todas as vari·veis de uma vez
-        var variableIds = request.Variables.Select(tv => tv.VariableId).ToHashSet();
-        var variablesDb = (await _variableRepository.GetByIdListAsync(variableIds)).ToDictionary(v => v.Id);
+        ArgumentNullException.ThrowIfNull(request);
 
-        // Valida se todas as vari·veis existem e monta dicion·rio de pesos
-        var variableWeights = new Dictionary<Guid, decimal>();
-        decimal totalWeight = 0;
+        var variableIds = request.Variables.Select(v => v.VariableId).ToList();
+        if (variableIds.Distinct().Count() != variableIds.Count)
+            throw new ArgumentException("Cada vari√°vel s√≥ pode ser informada uma vez.");
+
+        // S√≥ vari√°veis ativas podem ser usadas em novos chamados
+        var variablesDb = (await _variableRepository.GetByIdListAsync(variableIds)).ToDictionary(v => v.Id);
 
         foreach (var variableId in variableIds)
         {
-            if (!variablesDb.TryGetValue(variableId, out var variable))
-                throw new KeyNotFoundException($"Vari·vel com ID '{variableId}' n„o encontrada.");
-
-            variableWeights[variableId] = variable.Weight;
-            totalWeight += variable.Weight;
+            if (!variablesDb.ContainsKey(variableId))
+                throw new KeyNotFoundException($"Vari√°vel com ID '{variableId}' n√£o encontrada.");
         }
 
-        // Valida se a soma dos pesos n„o ultrapassa 100%
+        var totalWeight = variablesDb.Values.Sum(v => v.Weight);
         if (totalWeight > 1)
-            throw new InvalidOperationException($"A soma dos pesos das vari·veis ({totalWeight:P}) n„o pode ultrapassar 100%.");
+            throw new InvalidOperationException($"A soma dos pesos das vari√°veis ({totalWeight:0.00}) n√£o pode ultrapassar 1.00.");
+
+        request.Name = request.Name.Trim();
+        request.Description = request.Description.Trim();
+
+        var ticket = await _ticketRepository.CreateAsync(request);
 
         try
         {
-            // Cria o ticket com status PendingPrioritization
-            var ticketResponse = await _ticketRepository.CreateAsync(request);
-
-            try
+            await _ticketVariableRepository.CreateBatchAsync(request.Variables.Select(tv => new CreateTicketVariableDto
             {
-                // Prepara dados para criar todas as vari·veis do ticket em lote
-                var ticketVariablesToCreate = request.Variables
-                    .Select(tv => new CreateTicketVariableDto
-                    {
-                        TicketId = ticketResponse.Id,
-                        VariableId = tv.VariableId,
-                        Value = tv.Value,
-                        Weight = variableWeights[tv.VariableId]
-                    })
-                    .ToList();
+                TicketId = ticket.Id,
+                VariableId = tv.VariableId,
+                Value = tv.Value,
+                Weight = variablesDb[tv.VariableId].Weight
+            }).ToList());
 
-                // Cria todas as vari·veis do ticket em uma ˙nica operaÁ„o
-                await _ticketVariableRepository.CreateBatchAsync(ticketVariablesToCreate);
-
-                // Cria log do status inicial
-                await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
-                {
-                    TicketId = ticketResponse.Id,
-                    StatusId = (int)StatusEnum.PendingPrioritization
-                });
-
-                // Retorna o ticket com status PendingPrioritization
-                var pendingTicket = await _ticketRepository.GetByIdAsync(ticketResponse.Id);
-
-                _ = EnqueueTicketForPrioritization(pendingTicket!);
-
-                return pendingTicket!;
-            }
-            catch (Exception ex)
+            await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
             {
-                // Rollback: deleta o ticket criado se houver erro ao criar as vari·veis
-                await _ticketRepository.DeleteAsync(ticketResponse.Id);
-                throw new InvalidOperationException("N„o foi possÌvel criar o ticket. As vari·veis n„o puderam ser associadas. O ticket foi removido.", ex);
-            }
+                TicketId = ticket.Id,
+                StatusId = (int)StatusEnum.PendingPrioritization
+            });
         }
-        catch (Exception ex)
+        catch
         {
-            throw new InvalidOperationException("N„o foi possÌvel criar o ticket. Por favor, tente novamente.", ex);
+            // Rollback manual: remove o ticket (vari√°veis e logs saem em cascata)
+            await _ticketRepository.DeleteAsync(ticket.Id);
+            throw;
         }
+
+        await _prioritizationQueue.EnqueueAsync(ticket.Id);
+
+        return (await _ticketRepository.GetByIdAsync(ticket.Id))!;
     }
 
     /// <summary>
-    /// Prioriza um ticket baseado nas suas vari·veis
-    /// Este mÈtodo È chamado pelo serviÁo hosted de priorizaÁ„o
+    /// Calcula a prioridade de um ticket pendente e muda o status para Open.
+    /// Chamado pelo TicketPrioritizationHostedService.
     /// </summary>
-    public async Task<TicketResponse> PrioritizeTicketAsync(TicketResponse ticketResponse)
+    public async Task<TicketResponse> PrioritizeTicketAsync(Guid ticketId)
     {
+        var ticket = await _ticketRepository.GetByIdAsync(ticketId)
+            ?? throw new KeyNotFoundException($"Ticket com ID '{ticketId}' n√£o encontrado.");
 
-        // Coleta IDs das vari·veis e busca todas de uma vez
-        var variableIds = ticketResponse.Variables.Select(tv => tv.VariableId).Distinct();
-        var variablesDb = (await _variableRepository.GetByIdListAsync(variableIds)).ToDictionary(v => v.Id);
+        // J√° processado (ex.: item duplicado na fila)
+        if (ticket.Status != StatusEnum.PendingPrioritization)
+            return ticket;
 
-        // Prepara dados para calcular o score
-        var priorityVariables = ticketResponse.Variables
-            .Select(ticketVar =>
-            {
-                var weightToUse = variablesDb.TryGetValue(ticketVar.VariableId, out var variable)
-                    ? variable.Weight
-                    : ticketVar.WeightApplied;
+        var (score, level) = await CalculateAsync(ticket.Variables);
 
-                return (value: (decimal)ticketVar.Value, weight: weightToUse);
-            })
-            .ToList();
+        await _ticketRepository.UpdatePriorityAsync(ticketId, level, score, StatusEnum.Open);
+        await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto { TicketId = ticketId, StatusId = (int)StatusEnum.Open });
 
-        // Calcula o score de prioridade
-        var priorityScore = _prioritizationService.CalculatePriorityScore(priorityVariables);
-
-        // ObtÈm o nÌvel de prioridade baseado no score
-        var priorityLevel = _prioritizationService.GetPriorityLevel(priorityScore);
-
-        // Atualiza o ticket com a prioridade calculada e muda o status para Open
-        await _ticketRepository.UpdatePriorityAsync(ticketResponse.Id, priorityLevel, priorityScore, StatusEnum.Open);
-
-        // Cria log do novo status
-        await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
-        {
-            TicketId = ticketResponse.Id,
-            StatusId = (int)StatusEnum.Open
-        });
-
-        // Recarrega e retorna o ticket com as informaÁıes atualizadas
-        var prioritizedTicket = await _ticketRepository.GetByIdAsync(ticketResponse.Id);
-        return prioritizedTicket!;
+        return (await _ticketRepository.GetByIdAsync(ticketId))!;
     }
 
     /// <summary>
-    /// ObtÈm um ticket por ID
+    /// Obt√©m um ticket por ID. Usu√°rios comuns s√≥ acessam os pr√≥prios chamados.
     /// </summary>
-    public async Task<TicketResponse> GetByIdAsync(Guid id)
+    public async Task<TicketResponse> GetByIdAsync(Guid id, CurrentUser currentUser)
     {
-        var ticket = await _ticketRepository.GetByIdAsync(id);
-        if (ticket == null)
-            throw new KeyNotFoundException($"Ticket com ID '{id}' n„o encontrado.");
-
+        var ticket = await GetExistingAsync(id);
+        EnsureCanView(ticket, currentUser);
         return ticket;
     }
 
-    /// <summary>
-    /// ObtÈm todos os tickets com paginaÁ„o
-    /// </summary>
-    public async Task<PaginatedResponse<TicketResponse>> GetAllAsync(int page = 1, int pageSize = 10)
+    public Task<PaginatedResponse<TicketResponse>> GetAllAsync(int page, int pageSize, TicketFilter filter)
     {
-        if (page < 1)
-            throw new ArgumentException("P·gina deve ser maior que 0.", nameof(page));
-        if (pageSize < 1)
-            throw new ArgumentException("PageSize deve ser maior que 0.", nameof(pageSize));
-
-        return await _ticketRepository.GetAllAsync(page, pageSize);
+        ValidatePaging(page, pageSize);
+        return _ticketRepository.GetPagedAsync(page, pageSize, filter);
     }
 
-    /// <summary>
-    /// ObtÈm tickets de um usu·rio com paginaÁ„o
-    /// </summary>
-    public async Task<PaginatedResponse<TicketResponse>> GetByUserIdAsync(Guid userId, int page = 1, int pageSize = 10)
+    public Task<PaginatedResponse<TicketResponse>> GetByUserIdAsync(Guid userId, int page, int pageSize, TicketFilter filter)
     {
         if (userId == Guid.Empty)
-            throw new ArgumentException("UserId È obrigatÛrio.", nameof(userId));
-        if (page < 1)
-            throw new ArgumentException("P·gina deve ser maior que 0.", nameof(page));
-        if (pageSize < 1)
-            throw new ArgumentException("PageSize deve ser maior que 0.", nameof(pageSize));
+            throw new ArgumentException("UserId √© obrigat√≥rio.", nameof(userId));
 
-        return await _ticketRepository.GetByUserIdAsync(userId, page, pageSize);
+        ValidatePaging(page, pageSize);
+        return _ticketRepository.GetPagedAsync(page, pageSize, filter, userId);
     }
 
     /// <summary>
-    /// Atualiza um ticket
+    /// Atualiza o ticket e o atribui a quem fez a altera√ß√£o.
+    /// Regras: somente analista/admin; o criador n√£o pode assumir o pr√≥prio chamado;
+    /// um chamado j√° assumido por outro analista n√£o pode ser transferido;
+    /// chamados ainda em prioriza√ß√£o n√£o podem ser alterados.
     /// </summary>
-    public async Task<TicketResponse> UpdateAsync(Guid id, UpdateTicketRequest request)
+    public async Task<TicketResponse> UpdateAsync(Guid id, UpdateTicketRequest request, CurrentUser currentUser)
     {
-        // Verifica se o ticket existe
-        var ticket = await _ticketRepository.GetByIdAsync(id);
-        if (ticket == null)
-            throw new KeyNotFoundException($"Ticket com ID '{id}' n„o encontrado.");
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (!currentUser.IsStaff)
+            throw new ForbiddenAccessException("Somente analistas e administradores podem atualizar chamados.");
+
+        if (!ManualStatuses.Contains(request.Status))
+            throw new ArgumentException("Status inv√°lido. Use Aberto, Em progresso, Resolvido, Fechado ou Cancelado.");
+
+        var ticket = await GetExistingAsync(id);
+
+        if (ticket.UserId == currentUser.Id)
+            throw new ForbiddenAccessException("O criador do chamado n√£o pode assumi-lo nem alterar seu status.");
+
+        if (ticket.UserUpdatedId.HasValue && ticket.UserUpdatedId.Value != currentUser.Id)
+            throw new ForbiddenAccessException("Este chamado j√° est√° atribu√≠do a outro analista e n√£o pode ser transferido.");
+
+        if (ticket.Status == StatusEnum.PendingPrioritization)
+            throw new InvalidOperationException("O chamado ainda est√° aguardando prioriza√ß√£o. Tente novamente em instantes.");
 
         request.Id = id;
+        request.UserId = currentUser.Id;
+        request.Name = request.Name.Trim();
+        request.Description = request.Description.Trim();
         await _ticketRepository.UpdateAsync(request);
 
-        // Cria log do status atualizado
-        await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
+        // S√≥ registra log quando o status realmente muda
+        if (request.Status != ticket.Status)
         {
-            TicketId = id,
-            StatusId = request.Status
-        });
+            await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
+            {
+                TicketId = id,
+                StatusId = (int)request.Status
+            });
+        }
 
-        // Retorna o ticket atualizado
-        var updatedTicket = await _ticketRepository.GetByIdAsync(id);
-        return updatedTicket!;
+        return (await _ticketRepository.GetByIdAsync(id))!;
     }
 
     /// <summary>
-    /// Reprioriza um ticket baseado nas vari·veis atuais
+    /// Recalcula a prioridade com os pesos atuais das vari√°veis (status Reprioritized)
     /// </summary>
     public async Task<TicketResponse> ReprioritizeAsync(Guid ticketId)
     {
-        // ObtÈm o ticket
-        var ticket = await _ticketRepository.GetByIdAsync(ticketId);
-        if (ticket == null)
-            throw new KeyNotFoundException($"Ticket com ID '{ticketId}' n„o encontrado.");
+        var ticket = await GetExistingAsync(ticketId);
 
-        // ObtÈm as vari·veis do ticket
-        var ticketVariables = await _ticketVariableRepository.GetByTicketIdAsync(ticketId);
-        if (!ticketVariables.Any())
-            throw new InvalidOperationException("Ticket sem vari·veis n„o pode ser repriorizado.");
+        if (ticket.Status == StatusEnum.PendingPrioritization)
+            throw new InvalidOperationException("O chamado ainda est√° aguardando a primeira prioriza√ß√£o.");
 
-        // Coleta IDs das vari·veis e busca todas de uma vez
-        var variableIds = ticketVariables.Select(tv => tv.VariableId).Distinct();
-        var variablesDb = (await _variableRepository.GetByIdListAsync(variableIds)).ToDictionary(v => v.Id);
+        if (ticket.Variables.Count == 0)
+            throw new InvalidOperationException("Ticket sem vari√°veis n√£o pode ser repriorizado.");
 
-        // Prepara dados para calcular o score verificando mudanÁas de pesos
-        var updatedVariables = ticketVariables
-            .Select(ticketVar =>
-            {
-                var weightToUse = variablesDb.TryGetValue(ticketVar.VariableId, out var variable)
-                    ? (variable.Weight != ticketVar.WeightApplied ? variable.Weight : ticketVar.WeightApplied)
-                    : ticketVar.WeightApplied; // Se vari·vel foi deletada, usa peso armazenado
+        var (score, level) = await CalculateAsync(ticket.Variables);
 
-                return (value: (decimal)ticketVar.Value, weight: weightToUse);
-            })
-            .ToList();
+        await _ticketRepository.UpdatePriorityAsync(ticketId, level, score, StatusEnum.Reprioritized);
 
-        // Calcula o novo score usando o serviÁo de priorizaÁ„o
-        var newPriorityScore = _prioritizationService.CalculatePriorityScore(updatedVariables);
-        var newPriorityLevel = _prioritizationService.GetPriorityLevel(newPriorityScore);
-
-        // Atualiza o ticket com a nova prioridade e muda o status para Reprioritized
-        await _ticketRepository.UpdatePriorityAsync(ticketId, newPriorityLevel, newPriorityScore, StatusEnum.Reprioritized);
-
-        // Cria log do novo status
-        await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
+        if (ticket.Status != StatusEnum.Reprioritized)
         {
-            TicketId = ticketId,
-            StatusId = (int)StatusEnum.Reprioritized
-        });
+            await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
+            {
+                TicketId = ticketId,
+                StatusId = (int)StatusEnum.Reprioritized
+            });
+        }
 
-        // Retorna o ticket repriorizado
-        var updatedTicket = await _ticketRepository.GetByIdAsync(ticketId);
-        return updatedTicket!;
+        return (await _ticketRepository.GetByIdAsync(ticketId))!;
     }
 
-    /// <summary>
-    /// Deleta um ticket
-    /// </summary>
     public async Task<bool> DeleteAsync(Guid id)
     {
-        var ticket = await _ticketRepository.GetByIdAsync(id);
-        if (ticket == null)
-            throw new KeyNotFoundException($"Ticket com ID '{id}' n„o encontrado.");
-
+        await GetExistingAsync(id);
         return await _ticketRepository.DeleteAsync(id);
     }
 
-    private ValueTask EnqueueTicketForPrioritization(TicketResponse ticketResponse)
+    /// <summary>
+    /// Score = Œ£(valor √ó peso). Usa o peso atual da vari√°vel; se ela foi exclu√≠da, usa o peso aplicado na cria√ß√£o.
+    /// </summary>
+    private async Task<(decimal Score, PriorityLevelEnum Level)> CalculateAsync(IReadOnlyCollection<TicketVariableResponse> ticketVariables)
     {
-        try
-        {
-            return _prioritizationQueue.EnqueueAsync(ticketResponse);
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Erro ao enfileirar ticket: {ex.Message}");
-            return default;
-        }
+        var activeVariables = (await _variableRepository.GetByIdListAsync(ticketVariables.Select(v => v.VariableId)))
+            .ToDictionary(v => v.Id);
+
+        var values = ticketVariables
+            .Select(tv => ((decimal)tv.Value, activeVariables.TryGetValue(tv.VariableId, out var v) ? v.Weight : tv.WeightApplied))
+            .ToList();
+
+        var score = _prioritizationService.CalculatePriorityScore(values);
+        return (score, _prioritizationService.GetPriorityLevel(score));
+    }
+
+    private async Task<TicketResponse> GetExistingAsync(Guid id)
+        => await _ticketRepository.GetByIdAsync(id)
+           ?? throw new KeyNotFoundException($"Ticket com ID '{id}' n√£o encontrado.");
+
+    private static void EnsureCanView(TicketResponse ticket, CurrentUser currentUser)
+    {
+        if (!currentUser.IsStaff && ticket.UserId != currentUser.Id)
+            throw new ForbiddenAccessException("Voc√™ n√£o tem permiss√£o para acessar este chamado.");
+    }
+
+    private static void ValidatePaging(int page, int pageSize)
+    {
+        if (page < 1)
+            throw new ArgumentException("P√°gina deve ser maior que 0.", nameof(page));
+        if (pageSize < 1 || pageSize > MaxPageSize)
+            throw new ArgumentException($"PageSize deve estar entre 1 e {MaxPageSize}.", nameof(pageSize));
     }
 }

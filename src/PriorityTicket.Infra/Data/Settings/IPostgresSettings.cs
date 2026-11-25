@@ -1,7 +1,13 @@
 ﻿using System.Data;
 
 namespace PriorityTicket.Infra.Data.Settings;
+
 public interface IPostgresSettings
 {
-    public IDbConnection CreateConnection();
+    /// <summary>
+    /// Connection string já normalizada para o Npgsql
+    /// </summary>
+    string ConnectionString { get; }
+
+    IDbConnection CreateConnection();
 }

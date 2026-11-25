@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -15,6 +15,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PriorityTicket.IoC\PriorityTicket.IoC.csproj" />
+  </ItemGroup>
+
+  <!-- Scripts do banco copiados para a pasta "sql" da saída (usados pelo DatabaseInitializer) -->
+  <ItemGroup>
+    <None Include="..\..\infra\SQL\create-tables-priority-ticket.sql" Link="sql\create-tables-priority-ticket.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\infra\SQL\seed\seed-chamados-exemplo.sql" Link="sql\seed-chamados-exemplo.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

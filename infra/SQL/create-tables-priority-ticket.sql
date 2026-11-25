@@ -3,12 +3,20 @@
 -- Execute conectado ao banco "priority_ticket":
 --   CREATE DATABASE priority_ticket;   (uma única vez, fora deste script)
 --   psql -U postgres -d priority_ticket -f create-tables-priority-ticket.sql
+-- Também é executado pela API na inicialização quando Database__InitializeOnStartup=true.
 -- O script é idempotente (pode ser executado mais de uma vez).
 -- Para bancos criados com a versão anterior do script, use
 -- migrations/001-ajustes-revisao.sql.
 -- =====================================================================
 
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+-- gen_random_uuid() é nativo a partir do PostgreSQL 13. A extensão pgcrypto só é
+-- necessária em versões antigas; em bancos gerenciados sem permissão, segue sem ela.
+DO $$
+BEGIN
+    CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'Sem permissão para criar a extensão pgcrypto; usando gen_random_uuid() nativo.';
+END $$;
 
 CREATE SCHEMA IF NOT EXISTS priority_ticket;
 SET client_encoding = 'UTF8';

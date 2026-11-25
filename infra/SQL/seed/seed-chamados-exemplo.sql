@@ -4,6 +4,7 @@
 -- Pré-requisito: create-tables-priority-ticket.sql já executado no banco.
 -- Execute conectado ao banco "priority_ticket":
 --   psql -U postgres -d priority_ticket -f seed/seed-chamados-exemplo.sql
+-- Também é executado pela API na inicialização quando Database__SeedOnStartup=true.
 --
 -- • Idempotente: ids determinísticos; rodar de novo não duplica nada.
 -- • Funciona com QUALQUER conjunto de variáveis ativas: as notas de cada chamado

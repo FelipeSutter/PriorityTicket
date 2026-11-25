@@ -3,21 +3,28 @@ using Npgsql;
 using System.Data;
 
 namespace PriorityTicket.Infra.Data.Settings;
+
+/// <summary>
+/// Lê Postgres:ConnectionString (formato Npgsql ou URL postgresql://) e o fuso de Database:TimeZone
+/// </summary>
 public class PostgresSettings : IPostgresSettings
 {
+    public const string DefaultTimeZone = "America/Sao_Paulo";
 
-    private readonly IConfiguration _configuration;
-    private readonly string _connectionString;
+    public string ConnectionString { get; }
 
     public PostgresSettings(IConfiguration configuration)
     {
-        _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-        _connectionString = _configuration["Postgres:ConnectionString"] ?? throw new InvalidOperationException("Connection string para PostgreSQL não encontrada.");
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        ConnectionString = PostgresConnectionString.Build(
+            configuration["Postgres:ConnectionString"] ?? string.Empty,
+            configuration["Database:TimeZone"] ?? DefaultTimeZone);
     }
 
     public IDbConnection CreateConnection()
     {
-        var connection = new NpgsqlConnection(_connectionString);
+        var connection = new NpgsqlConnection(ConnectionString);
         connection.Open();
         return connection;
     }

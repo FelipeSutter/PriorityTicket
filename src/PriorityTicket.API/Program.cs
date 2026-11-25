@@ -1,4 +1,5 @@
-﻿using Microsoft.IdentityModel.Tokens;
+﻿using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.IdentityModel.Tokens;
 using PriorityTicket.API.Filters;
 using PriorityTicket.IoC.Configuration;
 using System.Text;
@@ -19,12 +20,27 @@ builder.Services.ConfigureDapperSnakeCase();
 // Injeção de dependências
 builder.Services.StartDependencyInjection();
 
+// Health check simples (não consulta o banco, para não manter um banco serverless acordado)
+builder.Services.AddHealthChecks();
+
+// Atrás de proxy reverso (Render, Docker + Nginx etc.): respeita X-Forwarded-For / X-Forwarded-Proto
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 // CORS: somente as origens configuradas em Cors:AllowedOrigins
+// (aceita curinga de subdomínio, ex.: "https://*.vercel.app", para os deploys de preview)
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
-        policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod());
+        policy.WithOrigins(allowedOrigins)
+              .SetIsOriginAllowedToAllowWildcardSubdomains()
+              .AllowAnyHeader()
+              .AllowAnyMethod());
 });
 
 // Autenticação JWT. Em produção, informe os valores por variáveis de ambiente
@@ -58,15 +74,23 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+// Cria o schema / carrega dados de exemplo se configurado (Database:InitializeOnStartup / SeedOnStartup)
+await app.InitializeDatabaseAsync();
+
+app.UseForwardedHeaders();
+
 app.UseSwaggerConfiguration();
 
-app.UseHttpsRedirection();
+// Em contêiner o HTTPS é terminado no proxy (Render, Nginx...): a API escuta só HTTP
+if (!app.Configuration.GetValue("DOTNET_RUNNING_IN_CONTAINER", false))
+    app.UseHttpsRedirection();
 
 app.UseCors("AllowFrontend");
 
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapHealthChecks("/health");
 app.MapControllers();
 
 app.Run();

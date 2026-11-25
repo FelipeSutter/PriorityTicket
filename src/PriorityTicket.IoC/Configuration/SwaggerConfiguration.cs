@@ -1,3 +1,4 @@
+﻿using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -68,11 +69,13 @@ public static class SwaggerConfiguration
     }
 
     /// <summary>
-    /// Configura a interface do Swagger UI
+    /// Configura a interface do Swagger UI (/swagger).
+    /// Ativo quando Swagger:Enabled = true (padrão em Development).
     /// </summary>
     public static void UseSwaggerConfiguration(this WebApplication app)
     {
-        if (app.Environment.IsDevelopment())
+        var enabled = app.Configuration.GetValue("Swagger:Enabled", app.Environment.IsDevelopment());
+        if (enabled)
         {
             app.UseSwagger();
             app.UseSwaggerUI(c =>

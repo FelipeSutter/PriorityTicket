@@ -1,47 +1,47 @@
 # =====================================================================
-# Render Blueprint — PriorityTicket API
+# Render Blueprint — PriorityTicket API + PostgreSQL
 # No painel do Render: New > Blueprint > selecione este repositório.
+# O Render cria o banco e a API e liga os dois automaticamente (fromDatabase).
 #
-# Banco de dados: informe a URL em Postgres__ConnectionString.
-#   • Recomendado: Neon (gratuito e sem expiração) — copie a "connection string"
-#     (postgresql://...?sslmode=require).
-#   • Alternativa: Render Postgres gratuito (EXPIRA 30 dias após a criação).
-#     Para usá-lo, descomente o bloco "databases" e troque o envVar por "fromDatabase".
+# ATENÇÃO: o Postgres gratuito do Render EXPIRA 30 dias após a criação
+# (depois, 14 dias de prazo para upgrade e então é apagado). Para renovar,
+# apague e recrie o banco — passo a passo em docs/deploy.md, seção
+# "Renovar o banco gratuito a cada 30 dias".
 # =====================================================================
 services:
   - type: web
     name: priorityticket-api
     runtime: docker
     plan: free
-    region: virginia                   # mesma região do banco (Neon: AWS us-east-1)
+    region: virginia                   # precisa ser a mesma região do banco (URL interna)
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
     autoDeploy: true
     envVars:
       - key: Postgres__ConnectionString
-        sync: false                    # preencha no painel (URL do Neon ou do Render Postgres)
-      # - key: Postgres__ConnectionString
-      #   fromDatabase:
-      #     name: priorityticket-db
-      #     property: connectionString
+        fromDatabase:                  # URL interna do banco abaixo (preenchida pelo Render)
+          name: priorityticket-db
+          property: connectionString
       - key: Jwt__SecretKey
         generateValue: true            # o Render gera um segredo aleatório
       - key: Cors__AllowedOrigins__0
-        sync: false                    # ex.: https://priorityticket.vercel.app
+        sync: false                    # preencha no painel, ex.: https://priorityticket.vercel.app
       - key: Database__InitializeOnStartup
         value: "true"                  # cria/atualiza o schema ao iniciar (script idempotente)
       - key: Database__SeedOnStartup
-        value: "true"                  # carga de exemplo. Depois do 1º deploy, troque para "false":
-                                       # senão, chamados de exemplo apagados voltam a cada reinício
+        sync: false                    # preencha no painel: "true" no 1º deploy (carga de exemplo);
+                                       # depois troque para "false" (senão, chamados de exemplo
+                                       # apagados voltam a cada reinício da API)
       - key: Database__TimeZone
         value: America/Sao_Paulo
       - key: Swagger__Enabled
         value: "true"                  # documentação em /swagger (use "false" para ocultar)
 
-# databases:
-#   - name: priorityticket-db
-#     plan: free
-#     region: virginia
-#     databaseName: priority_ticket
-#     user: priorityticket
+databases:
+  - name: priorityticket-db
+    plan: free
+    region: virginia
+    databaseName: priority_ticket
+    user: priorityticket
+    postgresMajorVersion: "16"         # igual ao pg_dump/pg_restore local (backup e restauração)

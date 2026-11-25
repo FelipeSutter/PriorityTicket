@@ -4,6 +4,7 @@ using PriorityTicket.Application.Queues;
 using PriorityTicket.Application.Services;
 using PriorityTicket.Domain.Interfaces.Repositories;
 using PriorityTicket.Domain.Interfaces.Services;
+using PriorityTicket.Infra.Cache;
 using PriorityTicket.Infra.Repositories;
 using PriorityTicket.Infra.Security;
 
@@ -28,6 +29,9 @@ public static class DependencyInjectionConfiguration
 
         // Infrastructure Services
         services.AddHttpContextAccessor();
+
+        // Cache Services (Redis ou memória: configurado em CacheConfiguration)
+        services.AddSingleton<ITicketCacheService, DistributedTicketCacheService>();
 
         // Queue Services
         services.AddSingleton<ITicketPrioritizationQueue>(_ => new DefaultTicketPrioritizationQueue(capacity: 1000));

@@ -17,6 +17,9 @@ builder.Services.ConfigureSwagger();
 builder.Services.ConfigurePostgres();
 builder.Services.ConfigureDapperSnakeCase();
 
+// Cache distribuído: Redis (Redis__ConnectionString) ou memória local
+builder.Services.ConfigureCache(builder.Configuration);
+
 // Injeção de dependências
 builder.Services.StartDependencyInjection();
 
@@ -73,6 +76,10 @@ builder.Services.AddAuthentication("Bearer")
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+app.Logger.LogInformation("Cache de chamados: {Provider}",
+    !app.Configuration.GetValue("Cache:Enabled", true) ? "desligado"
+    : string.IsNullOrWhiteSpace(app.Configuration["Redis:ConnectionString"]) ? "memória local" : "Redis");
 
 // Cria o schema / carrega dados de exemplo se configurado (Database:InitializeOnStartup / SeedOnStartup)
 await app.InitializeDatabaseAsync();

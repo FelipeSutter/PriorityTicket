@@ -12,10 +12,12 @@ public class VariableService : IVariableService
     private const decimal MaxTotalWeight = 1m;
 
     private readonly IVariableRepository _variableRepository;
+    private readonly ITicketCacheService _ticketCache;
 
-    public VariableService(IVariableRepository variableRepository)
+    public VariableService(IVariableRepository variableRepository, ITicketCacheService ticketCache)
     {
         _variableRepository = variableRepository ?? throw new ArgumentNullException(nameof(variableRepository));
+        _ticketCache = ticketCache ?? throw new ArgumentNullException(nameof(ticketCache));
     }
 
     /// <summary>
@@ -59,6 +61,9 @@ public class VariableService : IVariableService
         request.Id = id;
         await _variableRepository.UpdateAsync(request);
 
+        // O nome da variável aparece no detalhe dos chamados
+        await _ticketCache.InvalidateAsync();
+
         return await GetByIdAsync(id);
     }
 
@@ -68,7 +73,11 @@ public class VariableService : IVariableService
     public async Task<bool> DeleteAsync(Guid id)
     {
         await GetByIdAsync(id);
-        return await _variableRepository.DeleteAsync(id);
+        var deleted = await _variableRepository.DeleteAsync(id);
+
+        // O detalhe dos chamados marca a variável como excluída
+        await _ticketCache.InvalidateAsync();
+        return deleted;
     }
 
     private async Task EnsureWeightAvailableAsync(decimal weight, Guid? ignoreId = null)

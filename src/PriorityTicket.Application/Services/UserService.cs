@@ -13,11 +13,13 @@ public class UserService : IUserService
 {
     private readonly IUserRepository _userRepository;
     private readonly IPasswordService _passwordService;
+    private readonly ITicketCacheService _ticketCache;
 
-    public UserService(IUserRepository userRepository, IPasswordService passwordService)
+    public UserService(IUserRepository userRepository, IPasswordService passwordService, ITicketCacheService ticketCache)
     {
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
         _passwordService = passwordService ?? throw new ArgumentNullException(nameof(passwordService));
+        _ticketCache = ticketCache ?? throw new ArgumentNullException(nameof(ticketCache));
     }
 
     /// <summary>
@@ -81,6 +83,9 @@ public class UserService : IUserService
         request.Role = newRole;
         await _userRepository.UpdateAsync(request);
 
+        // Nome e e-mail aparecem nos chamados (criador/analista) e no histórico
+        await _ticketCache.InvalidateAsync();
+
         return await GetByIdAsync(id);
     }
 
@@ -94,7 +99,11 @@ public class UserService : IUserService
             throw new InvalidOperationException("Você não pode excluir o seu próprio usuário.");
 
         await GetByIdAsync(id);
-        return await _userRepository.DeleteAsync(id);
+        var deleted = await _userRepository.DeleteAsync(id);
+
+        // Remove os chamados que ele criou e tira-o dos que assumiu e do histórico
+        await _ticketCache.InvalidateAsync();
+        return deleted;
     }
 
     /// <summary>

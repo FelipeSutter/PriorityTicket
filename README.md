@@ -9,6 +9,7 @@ API REST do **PriorityTicket**, desenvolvida em **.NET 8**, que recebe chamados 
 ![C#](https://img.shields.io/badge/C%23-12-239120?logo=csharp&logoColor=white)
 ![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![Dapper](https://img.shields.io/badge/ORM-Dapper-orange)
+![Redis](https://img.shields.io/badge/Cache-Redis-DC382D?logo=redis&logoColor=white)
 ![JWT](https://img.shields.io/badge/Auth-JWT-black?logo=jsonwebtokens)
 ![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
 
@@ -61,6 +62,7 @@ O PriorityTicket propõe uma priorização baseada em **critérios ponderados** 
 | **Comentários**  | Comentários no chamado por quem pode vê-lo; edição e exclusão apenas pelo autor.                                                                                                                                                                                     |
 | **Usuários**     | Perfil (nome e e-mail), listagem e exclusão (Admin), alteração de função apenas pelo Admin.                                                                                                                                                                          |
 | **Histórico**    | Log de cada mudança de status com quem a fez (ou “Sistema”) e a data de início e de fim de cada status, exibido como linha do tempo no detalhe do chamado.                                                                                                            |
+| **Cache**        | Cache dos chamados (ranking, detalhe e histórico) no **Redis**, com invalidação a cada alteração; sem Redis configurado, usa a memória da API. Se o Redis cair, a API continua respondendo direto do banco.                                                              |
 | **Operação**     | Criação do banco e carga de exemplo automáticas na inicialização, health check, Swagger, Docker e Blueprint do Render.                                                                                                                                               |
 
 ## 3. Modelo de priorização
@@ -119,6 +121,7 @@ flowchart LR
         direction TB
         C["Controllers<br/>+ FluentValidation"] --> S["Services<br/>(regras de negócio e permissões)"]
         S --> R["Repositories<br/>(Dapper, SQL parametrizado)"]
+        S -- "leituras / invalidação" --> CA["ITicketCacheService<br/>(IDistributedCache)"]
         S -- "enfileira id" --> Q[["Channel&lt;Guid&gt;<br/>fila em memória"]]
         Q --> H["TicketPrioritizationHostedService<br/>(BackgroundService)"]
         H --> P["PrioritizationService<br/>score = Σ(nota × peso)"]
@@ -127,6 +130,7 @@ flowchart LR
     end
 
     R --> DB[("PostgreSQL<br/>schema priority_ticket")]
+    CA --> RD[("Redis<br/>Render Key Value")]
 ```
 
 | Camada                 | Projeto                      | Responsabilidade                                                                                                    |
@@ -134,8 +138,8 @@ flowchart LR
 | Apresentação           | `PriorityTicket.API`         | Controllers, validação (FluentValidation), filtro global de exceções, JWT, CORS, Swagger, health check              |
 | Aplicação              | `PriorityTicket.Application` | Services de negócio e de permissão, fila de priorização e _hosted service_                                          |
 | Domínio                | `PriorityTicket.Domain`      | DTOs, entidades, enums, exceções e interfaces                                                                       |
-| Infraestrutura         | `PriorityTicket.Infra`       | Repositórios Dapper, queries SQL, conexão Npgsql, JWT, hash de senha, cálculo de prioridade, inicialização do banco |
-| Injeção de dependência | `PriorityTicket.IoC`         | Registro de serviços, Postgres, Dapper e Swagger                                                                    |
+| Infraestrutura         | `PriorityTicket.Infra`       | Repositórios Dapper, queries SQL, conexão Npgsql, JWT, hash de senha, cálculo de prioridade, inicialização do banco, cache |
+| Injeção de dependência | `PriorityTicket.IoC`         | Registro de serviços, Postgres, Dapper, Swagger e cache (Redis ou memória)                                          |
 
 ### Fluxo de abertura e priorização de um chamado
 
@@ -162,6 +166,23 @@ sequenceDiagram
 ```
 
 Resiliência da fila: até **3 tentativas** por chamado e, ao iniciar, a API **reenfileira** os chamados que ficaram pendentes (por exemplo, depois de uma reinicialização).
+
+### Cache com Redis
+
+As leituras de chamados (ranking por página/filtro/busca/usuário, detalhe e histórico) passam pelo `ITicketCacheService`, implementado sobre `IDistributedCache`: **Redis** quando `Redis__ConnectionString` está preenchida e **memória da API** quando não está.
+
+```mermaid
+flowchart LR
+    R["GET /api/Ticket..."] --> C{"Está no cache<br/>(versão atual)?"}
+    C -- "sim (HIT)" --> OK["Resposta"]
+    C -- "não (MISS)" --> DB[("PostgreSQL")] --> S["Guarda no Redis<br/>TTL 60 s"] --> OK
+    W["Qualquer alteração<br/>(status, repriorização, exclusão,<br/>usuário, variável...)"] --> V["Troca a versão<br/>priorityticket:tickets:version"]
+```
+
+- **Invalidação por versão:** toda chave leva a versão atual (`priorityticket:tickets:v{versão}:list:all:p1:s10:...`). Uma alteração troca a versão e todas as listagens, detalhes e históricos ficam obsoletos de uma vez; as chaves antigas expiram pelo TTL.
+- **Permissões continuam valendo:** o cache guarda dados, não respostas; a regra de acesso roda em toda requisição. As gravações sempre leem do banco.
+- **Degradação controlada:** se o Redis cair, a API registra um aviso, responde direto do banco e tenta o Redis de novo depois de 30 s. O cache é otimização, não dependência.
+- Com o volume do TCC o ganho é pequeno; o Redis prepara a API para rodar em várias instâncias com o mesmo cache, o que o cache em memória não permite.
 
 ### Ciclo de vida do status
 
@@ -209,6 +230,7 @@ stateDiagram-v2
 | JWT Bearer (HS256)                                | Autenticação e autorização por perfil            |
 | PBKDF2-SHA256                                     | Hash de senha (10.000 iterações, salt aleatório) |
 | `System.Threading.Channels` + `BackgroundService` | Fila e processamento assíncrono da priorização   |
+| Redis (StackExchange.Redis + `IDistributedCache`) | Cache dos chamados (Render Key Value no deploy)  |
 | Swashbuckle (Swagger / OpenAPI)                   | Documentação interativa                          |
 | Docker + Render                                   | Contêiner e deploy                               |
 
@@ -217,7 +239,7 @@ stateDiagram-v2
 ```text
 PriorityTicket/
 ├── Dockerfile                      # imagem de produção da API
-├── render.yaml                     # Blueprint do Render (API + PostgreSQL)
+├── render.yaml                     # Blueprint do Render (API + PostgreSQL + Key Value/Redis)
 ├── docs/images/                    # imagens deste README
 ├── infra/
 │   └── SQL/
@@ -229,8 +251,8 @@ PriorityTicket/
     ├── PriorityTicket.API/             # Controllers, Validation, Filters, Program.cs
     ├── PriorityTicket.Application/     # Services, Queues, HostedServices
     ├── PriorityTicket.Domain/          # DTOs, Entities, Enums, Exceptions, Interfaces
-    ├── PriorityTicket.Infra/           # Repositories, Data (Queries, Settings), Security
-    └── PriorityTicket.IoC/             # Configuration (DI, Postgres, Dapper, Swagger)
+    ├── PriorityTicket.Infra/           # Repositories, Data (Queries, Settings), Security, Cache
+    └── PriorityTicket.IoC/             # Configuration (DI, Postgres, Dapper, Swagger, Cache)
 ```
 
 ## 7. Banco de dados
@@ -633,7 +655,7 @@ docker build -t priorityticket-api .
 docker run -p 5000:8080 -e Postgres__ConnectionString="Host=host.docker.internal;Database=priority_ticket;Username=postgres;Password=123456" -e Jwt__SecretKey="uma_chave_com_mais_de_32_caracteres_aqui" -e Cors__AllowedOrigins__0="http://localhost:8080" -e Database__InitializeOnStartup=true -e Swagger__Enabled=true priorityticket-api
 ```
 
-A API fica em <http://localhost:5000> (Swagger em `/swagger`). O projeto do TCC também tem um `docker-compose.yml` que sobe banco, API e front juntos.
+A API fica em <http://localhost:5000> (Swagger em `/swagger`). O projeto do TCC também tem um `docker-compose.yml` que sobe banco, Redis, API e front juntos. Sem `Redis__ConnectionString`, a API usa cache em memória.
 
 ## 11. Configuração (variáveis de ambiente)
 
@@ -647,19 +669,23 @@ A API fica em <http://localhost:5000> (Swagger em `/swagger`). O projeto do TCC 
 | `Database__SeedOnStartup`       | `false`               | Executa a carga de exemplo na inicialização (idempotente)                                                                               |
 | `Database__TimeZone`            | `America/Sao_Paulo`   | Fuso da sessão do banco (datas corretas mesmo com servidor em UTC)                                                                      |
 | `Swagger__Enabled`              | `true` em Development | Exibe o Swagger em `/swagger`                                                                                                           |
+| `Redis__ConnectionString`       | —                     | Redis do cache: `host:6379[,password=...]` ou URL `redis://usuario:senha@host:6379` (`rediss://` com TLS). Vazia = cache em memória    |
+| `Cache__Enabled`                | `true`                | Liga/desliga o cache dos chamados                                                                                                       |
+| `Cache__TtlSeconds`             | `60`                  | Tempo máximo de cada item no cache                                                                                                      |
+| `Cache__RetryAfterSeconds`      | `30`                  | Depois de uma falha do Redis, por quanto tempo o cache é ignorado antes de tentar de novo                                               |
 | `PORT`                          | `8080`                | Porta HTTP dentro do contêiner                                                                                                          |
 
 Em desenvolvimento, os valores ficam em `appsettings.Development.json`.
 
 ## 12. Deploy
 
-A API e o banco são publicados no **Render** pelo Blueprint `render.yaml`:
+A API, o banco e o cache são publicados no **Render** pelo Blueprint `render.yaml`:
 
 1. No Render: **New → Blueprint** → selecione este repositório.
 2. Informe `Cors__AllowedOrigins__0` (URL do front) e `Database__SeedOnStartup` (`true` no primeiro deploy, depois `false`).
-3. O Render cria o PostgreSQL 16 gratuito, liga a URL interna à API (`fromDatabase`) e publica o contêiner a partir do `Dockerfile`. A API cria as tabelas e carrega os dados de exemplo sozinha.
+3. O Render cria o PostgreSQL 16 gratuito e o Key Value (Redis) gratuito, liga as URLs internas à API (`fromDatabase` / `fromService`) e publica o contêiner a partir do `Dockerfile`. A API cria as tabelas e carrega os dados de exemplo sozinha.
 
-O PostgreSQL gratuito do Render **expira 30 dias após a criação**; para renová-lo, o banco é recriado antes do prazo (com a carga de exemplo ou com `pg_dump`/`pg_restore`).
+O PostgreSQL gratuito do Render **expira 30 dias após a criação**; para renová-lo, o banco é recriado antes do prazo (com a carga de exemplo ou com `pg_dump`/`pg_restore`). O Key Value gratuito não expira, mas não guarda dados em disco: se reiniciar, volta vazio e a API o preenche de novo.
 
 ## 13. Segurança
 
@@ -676,5 +702,5 @@ O PostgreSQL gratuito do Render **expira 30 dias após a criação**; para renov
 - SLA por nível de prioridade, usando o histórico de status (`tb_logs`).
 - Dashboard de indicadores (tempo médio de atendimento, volume por status e nível).
 - Comparação do modelo ponderado com a matriz Impacto × Urgência.
-- Message broker externo com DLQ, cache Redis, notificações por e-mail e integração com Microsoft Teams.
+- Message broker externo com DLQ, notificações por e-mail e integração com Microsoft Teams.
 - Alteração manual de prioridade pelo analista.

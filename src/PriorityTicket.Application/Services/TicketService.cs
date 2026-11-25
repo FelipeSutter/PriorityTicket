@@ -44,6 +44,7 @@ public class TicketService : ITicketService
     private readonly IPrioritizationService _prioritizationService;
     private readonly ITicketPrioritizationQueue _prioritizationQueue;
     private readonly ITicketStatusLogRepository _ticketStatusLogRepository;
+    private readonly ITicketCacheService _cache;
 
     public TicketService(
         ITicketRepository ticketRepository,
@@ -51,7 +52,8 @@ public class TicketService : ITicketService
         IVariableRepository variableRepository,
         IPrioritizationService prioritizationService,
         ITicketPrioritizationQueue prioritizationQueue,
-        ITicketStatusLogRepository ticketStatusLogRepository)
+        ITicketStatusLogRepository ticketStatusLogRepository,
+        ITicketCacheService cache)
     {
         _ticketRepository = ticketRepository ?? throw new ArgumentNullException(nameof(ticketRepository));
         _ticketVariableRepository = ticketVariableRepository ?? throw new ArgumentNullException(nameof(ticketVariableRepository));
@@ -59,6 +61,7 @@ public class TicketService : ITicketService
         _prioritizationService = prioritizationService ?? throw new ArgumentNullException(nameof(prioritizationService));
         _prioritizationQueue = prioritizationQueue ?? throw new ArgumentNullException(nameof(prioritizationQueue));
         _ticketStatusLogRepository = ticketStatusLogRepository ?? throw new ArgumentNullException(nameof(ticketStatusLogRepository));
+        _cache = cache ?? throw new ArgumentNullException(nameof(cache));
     }
 
     /// <summary>
@@ -110,9 +113,11 @@ public class TicketService : ITicketService
         {
             // Rollback manual: remove o ticket (variáveis e logs saem em cascata)
             await _ticketRepository.DeleteAsync(ticket.Id);
+            await _cache.InvalidateAsync();
             throw;
         }
 
+        await _cache.InvalidateAsync();
         await _prioritizationQueue.EnqueueAsync(ticket.Id);
 
         return (await _ticketRepository.GetByIdAsync(ticket.Id))!;
@@ -135,6 +140,7 @@ public class TicketService : ITicketService
 
         await _ticketRepository.UpdatePriorityAsync(ticketId, level, score, StatusEnum.Open);
         await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto { TicketId = ticketId, StatusId = (int)StatusEnum.Open });
+        await _cache.InvalidateAsync();
 
         return (await _ticketRepository.GetByIdAsync(ticketId))!;
     }
@@ -144,24 +150,27 @@ public class TicketService : ITicketService
     /// </summary>
     public async Task<TicketResponse> GetByIdAsync(Guid id, CurrentUser currentUser)
     {
-        var ticket = await GetExistingAsync(id);
+        // A regra de acesso roda sempre, inclusive quando o chamado vem do cache
+        var ticket = await GetCachedAsync(id);
         EnsureCanView(ticket, currentUser);
         return ticket;
     }
 
-    public Task<PaginatedResponse<TicketResponse>> GetAllAsync(int page, int pageSize, TicketFilter filter)
+    public async Task<PaginatedResponse<TicketResponse>> GetAllAsync(int page, int pageSize, TicketFilter filter)
     {
         ValidatePaging(page, pageSize);
-        return _ticketRepository.GetPagedAsync(page, pageSize, filter);
+        return (await _cache.GetOrCreateAsync(ListCacheKey("all", page, pageSize, filter),
+            async () => await _ticketRepository.GetPagedAsync(page, pageSize, filter)))!;
     }
 
-    public Task<PaginatedResponse<TicketResponse>> GetByUserIdAsync(Guid userId, int page, int pageSize, TicketFilter filter)
+    public async Task<PaginatedResponse<TicketResponse>> GetByUserIdAsync(Guid userId, int page, int pageSize, TicketFilter filter)
     {
         if (userId == Guid.Empty)
             throw new ArgumentException("UserId é obrigatório.", nameof(userId));
 
         ValidatePaging(page, pageSize);
-        return _ticketRepository.GetPagedAsync(page, pageSize, filter, userId);
+        return (await _cache.GetOrCreateAsync(ListCacheKey($"user:{userId:N}", page, pageSize, filter),
+            async () => await _ticketRepository.GetPagedAsync(page, pageSize, filter, userId)))!;
     }
 
     /// <summary>
@@ -215,6 +224,8 @@ public class TicketService : ITicketService
             });
         }
 
+        // Invalida depois do log, para o histórico em cache não ficar sem a mudança
+        await _cache.InvalidateAsync();
         return (await _ticketRepository.GetByIdAsync(id))!;
     }
 
@@ -249,6 +260,8 @@ public class TicketService : ITicketService
             });
         }
 
+        // Invalida depois do log, para o histórico em cache não ficar sem a mudança
+        await _cache.InvalidateAsync();
         return (await _ticketRepository.GetByIdAsync(ticketId))!;
     }
 
@@ -257,15 +270,18 @@ public class TicketService : ITicketService
     /// </summary>
     public async Task<IEnumerable<TicketStatusLogResponse>> GetHistoryAsync(Guid ticketId, CurrentUser currentUser)
     {
-        var ticket = await GetExistingAsync(ticketId);
+        var ticket = await GetCachedAsync(ticketId);
         EnsureCanView(ticket, currentUser);
-        return await _ticketStatusLogRepository.GetByTicketIdAsync(ticketId);
+        return (await _cache.GetOrCreateAsync($"history:{ticketId:N}",
+            async () => (await _ticketStatusLogRepository.GetByTicketIdAsync(ticketId)).ToList()))!;
     }
 
     public async Task<bool> DeleteAsync(Guid id)
     {
         await GetExistingAsync(id);
-        return await _ticketRepository.DeleteAsync(id);
+        var deleted = await _ticketRepository.DeleteAsync(id);
+        await _cache.InvalidateAsync();
+        return deleted;
     }
 
     /// <summary>
@@ -296,6 +312,20 @@ public class TicketService : ITicketService
 
         return (score, _prioritizationService.GetPriorityLevel(score));
     }
+
+    /// <summary>
+    /// Chamado para leitura (detalhe/histórico), via cache. As gravações usam <see cref="GetExistingAsync"/>,
+    /// que lê sempre do banco, para validar as regras com o estado atual.
+    /// </summary>
+    private async Task<TicketResponse> GetCachedAsync(Guid id)
+        => await _cache.GetOrCreateAsync($"ticket:{id:N}", () => _ticketRepository.GetByIdAsync(id))
+           ?? throw new KeyNotFoundException($"Ticket com ID '{id}' não encontrado.");
+
+    /// <summary>
+    /// Chave da listagem: escopo (todos ou usuário) + página + filtros + busca
+    /// </summary>
+    private static string ListCacheKey(string scope, int page, int pageSize, TicketFilter filter)
+        => $"list:{scope}:p{page}:s{pageSize}:st{(int?)filter.Status}:lv{(int?)filter.PriorityLevel}:q{Uri.EscapeDataString(filter.Search ?? string.Empty)}";
 
     private async Task<TicketResponse> GetExistingAsync(Guid id)
         => await _ticketRepository.GetByIdAsync(id)

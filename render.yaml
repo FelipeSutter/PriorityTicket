@@ -1,7 +1,11 @@
 # =====================================================================
-# Render Blueprint — PriorityTicket API + PostgreSQL
+# Render Blueprint — PriorityTicket API + PostgreSQL + Key Value (Redis)
 # No painel do Render: New > Blueprint > selecione este repositório.
-# O Render cria o banco e a API e liga os dois automaticamente (fromDatabase).
+# O Render cria o banco, o cache e a API e liga tudo automaticamente
+# (fromDatabase / fromService).
+#
+# O Key Value gratuito (cache) NÃO expira, mas também não persiste dados:
+# se reiniciar, volta vazio e a API repopula o cache a partir do banco.
 #
 # ATENÇÃO: o Postgres gratuito do Render EXPIRA 30 dias após a criação
 # (depois, 14 dias de prazo para upgrade e então é apagado). Para renovar,
@@ -37,6 +41,20 @@ services:
         value: America/Sao_Paulo
       - key: Swagger__Enabled
         value: "true"                  # documentação em /swagger (use "false" para ocultar)
+      - key: Redis__ConnectionString
+        fromService:                   # URL interna do Key Value abaixo (preenchida pelo Render)
+          type: keyvalue
+          name: priorityticket-cache
+          property: connectionString
+      - key: Cache__TtlSeconds
+        value: "60"                    # tempo máximo de cada item no cache
+
+  - type: keyvalue
+    name: priorityticket-cache
+    plan: free                         # 25 MB, sem persistência (é só cache)
+    region: virginia                   # mesma região da API (conexão interna)
+    maxmemoryPolicy: allkeys-lru       # memória cheia: descarta as chaves menos usadas
+    ipAllowList: []                    # sem acesso externo: só a API (rede interna) conecta
 
 databases:
   - name: priorityticket-db

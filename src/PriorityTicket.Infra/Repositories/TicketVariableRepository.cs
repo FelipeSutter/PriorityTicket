@@ -42,6 +42,15 @@ public class TicketVariableRepository : ITicketVariableRepository
         return await _postgresRepository.GetAsync<TicketVariableResponse>(TicketVariableQueries.GetByTicketIds, new { TicketIds = ids });
     }
 
+    public async Task UpdateAppliedWeightsAsync(IEnumerable<(Guid TicketVariableId, decimal Weight)> weights)
+    {
+        var parameters = weights.Select(w => new { Id = w.TicketVariableId, w.Weight }).ToList();
+        if (parameters.Count == 0)
+            return;
+
+        await _postgresRepository.ExecuteAsync(TicketVariableQueries.UpdateWeightApplied, parameters);
+    }
+
     public async Task<bool> DeleteByTicketIdAsync(Guid ticketId)
     {
         await _postgresRepository.ExecuteAsync(TicketVariableQueries.DeleteByTicketId, new { TicketId = ticketId });

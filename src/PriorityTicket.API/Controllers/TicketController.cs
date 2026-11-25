@@ -86,7 +86,8 @@ public class TicketController : ApiControllerBase
     }
 
     /// <summary>
-    /// Recalcula a prioridade com os pesos atuais das variáveis (Analista/Admin)
+    /// Recalcula a prioridade com os pesos atuais das variáveis (Analista/Admin).
+    /// Chamados pendentes de priorização ou finalizados retornam 409.
     /// </summary>
     [HttpPost("{id:guid}/reprioritize")]
     [Authorize(Roles = StaffRoles)]

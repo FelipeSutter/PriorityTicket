@@ -20,6 +20,14 @@ public class TicketService : ITicketService
         StatusEnum.Open, StatusEnum.InProgress, StatusEnum.Resolved, StatusEnum.Closed, StatusEnum.Cancelled
     };
 
+    /// <summary>
+    /// Status de chamados finalizados (não podem ser repriorizados)
+    /// </summary>
+    public static readonly IReadOnlySet<StatusEnum> FinishedStatuses = new HashSet<StatusEnum>
+    {
+        StatusEnum.Resolved, StatusEnum.Closed, StatusEnum.Cancelled
+    };
+
     private const int MaxPageSize = 100;
 
     private readonly ITicketRepository _ticketRepository;
@@ -195,7 +203,8 @@ public class TicketService : ITicketService
     }
 
     /// <summary>
-    /// Recalcula a prioridade com os pesos atuais das variáveis (status Reprioritized)
+    /// Recalcula a prioridade com os pesos atuais das variáveis (status Reprioritized).
+    /// Não vale para chamados pendentes de priorização nem para finalizados (Resolvido, Fechado, Cancelado).
     /// </summary>
     public async Task<TicketResponse> ReprioritizeAsync(Guid ticketId)
     {
@@ -203,6 +212,9 @@ public class TicketService : ITicketService
 
         if (ticket.Status == StatusEnum.PendingPrioritization)
             throw new InvalidOperationException("O chamado ainda está aguardando a primeira priorização.");
+
+        if (FinishedStatuses.Contains(ticket.Status))
+            throw new InvalidOperationException("Chamados resolvidos, fechados ou cancelados não podem ser repriorizados.");
 
         if (ticket.Variables.Count == 0)
             throw new InvalidOperationException("Ticket sem variáveis não pode ser repriorizado.");
@@ -230,18 +242,31 @@ public class TicketService : ITicketService
     }
 
     /// <summary>
-    /// Score = Σ(valor × peso). Usa o peso atual da variável; se ela foi excluída, usa o peso aplicado na criação.
+    /// Score = Σ(valor × peso). Usa o peso atual da variável; se ela foi excluída, usa o último peso aplicado.
+    /// Quando o peso atual é diferente do aplicado, atualiza weight_applied para que o detalhe do chamado
+    /// (nota × peso aplicado) continue somando exatamente o score.
     /// </summary>
     private async Task<(decimal Score, PriorityLevelEnum Level)> CalculateAsync(IReadOnlyCollection<TicketVariableResponse> ticketVariables)
     {
         var activeVariables = (await _variableRepository.GetByIdListAsync(ticketVariables.Select(v => v.VariableId)))
             .ToDictionary(v => v.Id);
 
-        var values = ticketVariables
-            .Select(tv => ((decimal)tv.Value, activeVariables.TryGetValue(tv.VariableId, out var v) ? v.Weight : tv.WeightApplied))
+        var applied = ticketVariables
+            .Select(tv => (TicketVariable: tv,
+                           Weight: activeVariables.TryGetValue(tv.VariableId, out var v) ? v.Weight : tv.WeightApplied))
             .ToList();
 
-        var score = _prioritizationService.CalculatePriorityScore(values);
+        var changedWeights = applied
+            .Where(a => a.Weight != a.TicketVariable.WeightApplied)
+            .Select(a => (a.TicketVariable.Id, a.Weight))
+            .ToList();
+
+        if (changedWeights.Count > 0)
+            await _ticketVariableRepository.UpdateAppliedWeightsAsync(changedWeights);
+
+        var score = _prioritizationService.CalculatePriorityScore(
+            applied.Select(a => ((decimal)a.TicketVariable.Value, a.Weight)).ToList());
+
         return (score, _prioritizationService.GetPriorityLevel(score));
     }
 

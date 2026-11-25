@@ -28,6 +28,11 @@ public static class TicketVariableQueries
         WHERE tv.ticket_id = ANY(@TicketIds)
         ORDER BY tv.weight_applied DESC, v.name;";
 
+    public const string UpdateWeightApplied = @"
+        UPDATE priority_ticket.tb_ticket_variables
+        SET weight_applied = @Weight
+        WHERE id = @Id;";
+
     public const string DeleteByTicketId = @"
         DELETE FROM priority_ticket.tb_ticket_variables
         WHERE ticket_id = @TicketId;";

@@ -12,7 +12,8 @@ public class TicketVariableResponse
     public int Value { get; set; }
 
     /// <summary>
-    /// Peso da variável no momento em que o chamado foi criado
+    /// Peso usado no último cálculo do score (criação, priorização ou repriorização).
+    /// Σ(Value × WeightApplied) é sempre igual ao PriorityScore do chamado.
     /// </summary>
     public decimal WeightApplied { get; set; }
 

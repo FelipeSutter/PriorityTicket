@@ -28,6 +28,14 @@ public class TicketService : ITicketService
         StatusEnum.Resolved, StatusEnum.Closed, StatusEnum.Cancelled
     };
 
+    /// <summary>
+    /// Status de encerramento definitivo: o chamado não pode mais ser alterado
+    /// </summary>
+    public static readonly IReadOnlySet<StatusEnum> FinalStatuses = new HashSet<StatusEnum>
+    {
+        StatusEnum.Closed, StatusEnum.Cancelled
+    };
+
     private const int MaxPageSize = 100;
 
     private readonly ITicketRepository _ticketRepository;
@@ -160,7 +168,8 @@ public class TicketService : ITicketService
     /// Atualiza o ticket e o atribui a quem fez a alteração.
     /// Regras: somente analista/admin; o criador não pode assumir o próprio chamado;
     /// um chamado já assumido por outro analista não pode ser transferido;
-    /// chamados ainda em priorização não podem ser alterados.
+    /// chamados ainda em priorização ou já encerrados (Fechado, Cancelado) não podem ser alterados;
+    /// voltar para "Aberto" devolve o chamado para a fila (sem analista responsável).
     /// </summary>
     public async Task<TicketResponse> UpdateAsync(Guid id, UpdateTicketRequest request, CurrentUser currentUser)
     {
@@ -173,6 +182,9 @@ public class TicketService : ITicketService
             throw new ArgumentException("Status inválido. Use Aberto, Em progresso, Resolvido, Fechado ou Cancelado.");
 
         var ticket = await GetExistingAsync(id);
+
+        if (FinalStatuses.Contains(ticket.Status))
+            throw new InvalidOperationException("Chamados fechados ou cancelados não podem mais ser alterados.");
 
         if (ticket.UserId == currentUser.Id)
             throw new ForbiddenAccessException("O criador do chamado não pode assumi-lo nem alterar seu status.");
@@ -187,15 +199,19 @@ public class TicketService : ITicketService
         request.UserId = currentUser.Id;
         request.Name = request.Name.Trim();
         request.Description = request.Description.Trim();
-        await _ticketRepository.UpdateAsync(request);
 
-        // Só registra log quando o status realmente muda
+        // "Aberto" devolve o chamado para a fila: ninguém fica responsável e outro analista pode assumir
+        Guid? responsible = request.Status == StatusEnum.Open ? null : currentUser.Id;
+        await _ticketRepository.UpdateAsync(request, responsible);
+
+        // Só registra log quando o status realmente muda (com quem fez a mudança)
         if (request.Status != ticket.Status)
         {
             await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
             {
                 TicketId = id,
-                StatusId = (int)request.Status
+                StatusId = (int)request.Status,
+                UserId = currentUser.Id
             });
         }
 
@@ -206,7 +222,7 @@ public class TicketService : ITicketService
     /// Recalcula a prioridade com os pesos atuais das variáveis (status Reprioritized).
     /// Não vale para chamados pendentes de priorização nem para finalizados (Resolvido, Fechado, Cancelado).
     /// </summary>
-    public async Task<TicketResponse> ReprioritizeAsync(Guid ticketId)
+    public async Task<TicketResponse> ReprioritizeAsync(Guid ticketId, CurrentUser currentUser)
     {
         var ticket = await GetExistingAsync(ticketId);
 
@@ -228,11 +244,22 @@ public class TicketService : ITicketService
             await _ticketStatusLogRepository.CreateAsync(new CreateTicketStatusLogDto
             {
                 TicketId = ticketId,
-                StatusId = (int)StatusEnum.Reprioritized
+                StatusId = (int)StatusEnum.Reprioritized,
+                UserId = currentUser.Id
             });
         }
 
         return (await _ticketRepository.GetByIdAsync(ticketId))!;
+    }
+
+    /// <summary>
+    /// Histórico de status do chamado (quem fez cada mudança e quanto tempo durou cada status)
+    /// </summary>
+    public async Task<IEnumerable<TicketStatusLogResponse>> GetHistoryAsync(Guid ticketId, CurrentUser currentUser)
+    {
+        var ticket = await GetExistingAsync(ticketId);
+        EnsureCanView(ticket, currentUser);
+        return await _ticketStatusLogRepository.GetByTicketIdAsync(ticketId);
     }
 
     public async Task<bool> DeleteAsync(Guid id)

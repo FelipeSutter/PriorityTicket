@@ -14,6 +14,11 @@ public interface ITicketService
     /// Chamado pelo serviço hosted de priorização
     /// </summary>
     Task<TicketResponse> PrioritizeTicketAsync(Guid ticketId);
-    Task<TicketResponse> ReprioritizeAsync(Guid ticketId);
+    Task<TicketResponse> ReprioritizeAsync(Guid ticketId, CurrentUser currentUser);
+
+    /// <summary>
+    /// Histórico de status do chamado (mesma regra de acesso do detalhe)
+    /// </summary>
+    Task<IEnumerable<TicketStatusLogResponse>> GetHistoryAsync(Guid ticketId, CurrentUser currentUser);
     Task<bool> DeleteAsync(Guid id);
 }

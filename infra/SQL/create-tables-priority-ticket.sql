@@ -6,7 +6,8 @@
 -- Também é executado pela API na inicialização quando Database__InitializeOnStartup=true.
 -- O script é idempotente (pode ser executado mais de uma vez).
 -- Para bancos criados com a versão anterior do script, use
--- migrations/001-ajustes-revisao.sql.
+-- migrations/001-ajustes-revisao.sql (a coluna tb_logs.user_id, da migração 002,
+-- também é acrescentada por este script).
 -- =====================================================================
 
 -- gen_random_uuid() é nativo a partir do PostgreSQL 13. A extensão pgcrypto só é
@@ -124,19 +125,42 @@ CREATE TABLE IF NOT EXISTS priority_ticket.tb_comments (
 CREATE INDEX IF NOT EXISTS ix_tb_comments_ticket ON priority_ticket.tb_comments (ticket_id);
 
 -- ---------------------------------------------------------------------
--- Logs de status (ended_at é preenchido quando o chamado muda de status)
+-- Logs de status: histórico do chamado (relação ternária chamado × status × usuário).
+-- ended_at é preenchido quando o chamado muda de status; user_id = quem fez a mudança.
+-- Se o usuário for excluído, o histórico é preservado (SET NULL).
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS priority_ticket.tb_logs (
     id         UUID      PRIMARY KEY DEFAULT gen_random_uuid(),
     ticket_id  UUID      NOT NULL,
     status_id  INTEGER   NOT NULL,
+    user_id    UUID,
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
     ended_at   TIMESTAMP,
     CONSTRAINT fk_logs_ticket FOREIGN KEY (ticket_id) REFERENCES priority_ticket.tb_ticket (id) ON DELETE CASCADE,
-    CONSTRAINT fk_logs_status FOREIGN KEY (status_id) REFERENCES priority_ticket.tb_status (id)
+    CONSTRAINT fk_logs_status FOREIGN KEY (status_id) REFERENCES priority_ticket.tb_status (id),
+    CONSTRAINT fk_logs_user   FOREIGN KEY (user_id)   REFERENCES priority_ticket.tb_user (id)   ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS ix_tb_logs_ticket ON priority_ticket.tb_logs (ticket_id);
+
+-- Usuário que fez a mudança de status (NULL = mudança feita pelo sistema:
+-- abertura em "Pendente priorização" e "Aberto" pela priorização automática).
+-- Bancos criados antes desta coluna recebem-na aqui (idempotente).
+ALTER TABLE priority_ticket.tb_logs ADD COLUMN IF NOT EXISTS user_id UUID;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'fk_logs_user' AND conrelid = 'priority_ticket.tb_logs'::regclass
+    ) THEN
+        ALTER TABLE priority_ticket.tb_logs
+            ADD CONSTRAINT fk_logs_user FOREIGN KEY (user_id)
+            REFERENCES priority_ticket.tb_user (id) ON DELETE SET NULL;
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS ix_tb_logs_user ON priority_ticket.tb_logs (user_id);
 
 -- =====================================================================
 -- Carga inicial

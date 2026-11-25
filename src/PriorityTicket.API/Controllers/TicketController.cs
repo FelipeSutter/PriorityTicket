@@ -73,7 +73,8 @@ public class TicketController : ApiControllerBase
             _tokenContextService.GetUserId(), page, pageSize, BuildFilter(status, priorityLevel, search)));
 
     /// <summary>
-    /// Atualiza o chamado e o atribui a quem alterou (Analista/Admin que não seja o criador)
+    /// Atualiza o chamado e o atribui a quem alterou (Analista/Admin que não seja o criador).
+    /// "Aberto" devolve o chamado para a fila; Fechado e Cancelado são definitivos.
     /// </summary>
     [HttpPut("{id:guid}")]
     [Authorize(Roles = StaffRoles)]
@@ -92,7 +93,14 @@ public class TicketController : ApiControllerBase
     [HttpPost("{id:guid}/reprioritize")]
     [Authorize(Roles = StaffRoles)]
     public async Task<ActionResult<TicketResponse>> Reprioritize(Guid id)
-        => Ok(await _ticketService.ReprioritizeAsync(id));
+        => Ok(await _ticketService.ReprioritizeAsync(id, _tokenContextService.GetCurrentUser()));
+
+    /// <summary>
+    /// Histórico de status do chamado: cada mudança, quem a fez (null = sistema) e o período do status
+    /// </summary>
+    [HttpGet("{id:guid}/history")]
+    public async Task<ActionResult<IEnumerable<TicketStatusLogResponse>>> GetHistory(Guid id)
+        => Ok(await _ticketService.GetHistoryAsync(id, _tokenContextService.GetCurrentUser()));
 
     /// <summary>
     /// Exclui um chamado (Admin)

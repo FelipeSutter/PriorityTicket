@@ -13,7 +13,10 @@ public interface ITicketRepository
     /// Quando userId é informado, retorna apenas os chamados criados por esse usuário.
     /// </summary>
     Task<PaginatedResponse<TicketResponse>> GetPagedAsync(int page, int pageSize, TicketFilter filter, Guid? userId = null);
-    Task UpdateAsync(UpdateTicketRequest ticket);
+    /// <summary>
+    /// Atualiza o ticket. userUpdatedId = analista responsável (null = chamado sem responsável)
+    /// </summary>
+    Task UpdateAsync(UpdateTicketRequest ticket, Guid? userUpdatedId);
     Task UpdatePriorityAsync(Guid ticketId, PriorityLevelEnum priorityLevel, decimal priorityScore, StatusEnum status);
     Task<bool> DeleteAsync(Guid id);
 }

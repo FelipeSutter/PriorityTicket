@@ -26,6 +26,12 @@ public class TicketStatusLogRepository : ITicketStatusLogRepository
         if (log.TicketId == Guid.Empty)
             throw new ArgumentException("TicketId é obrigatório.", nameof(log));
 
-        await _postgresRepository.ExecuteAsync(TicketStatusLogQueries.CloseCurrentAndCreate, new { log.TicketId, log.StatusId });
+        await _postgresRepository.ExecuteAsync(TicketStatusLogQueries.CloseCurrentAndCreate, new { log.TicketId, log.StatusId, log.UserId });
     }
+
+    /// <summary>
+    /// Histórico de status do chamado, do mais antigo para o mais recente
+    /// </summary>
+    public Task<IEnumerable<TicketStatusLogResponse>> GetByTicketIdAsync(Guid ticketId)
+        => _postgresRepository.GetAsync<TicketStatusLogResponse>(TicketStatusLogQueries.GetByTicketId, new { TicketId = ticketId });
 }

@@ -16,6 +16,10 @@
 --   (score exatamente 2.00, 3.50 e 4.50 com os pesos 0.35/0.30/0.20/0.15).
 -- • Chamados "Pendente priorização" (status 0) são priorizados automaticamente
 --   pela API quando ela iniciar (reenfileiramento na inicialização).
+-- • Histórico (tb_logs.user_id = quem fez a mudança): abertura e priorização automática
+--   ficam sem usuário (sistema); Em progresso/Resolvido/Fechado/Cancelado ficam com o
+--   analista responsável; Repriorizado, com o analista ou, sem analista, com a admin
+--   Patrícia. Chamados de exemplo já existentes têm esse histórico preenchido (backfill).
 --
 -- Senha de todos os usuários de exemplo: Teste@123
 -- =====================================================================
@@ -158,6 +162,8 @@ DECLARE
     v_log_start   TIMESTAMP;
     v_log_end     TIMESTAMP;
     v_inserted    INT := 0;
+    v_admin_id    UUID;
+    v_backfilled  INT := 0;
 BEGIN
     SELECT COALESCE(SUM(weight), 0), COUNT(*) INTO v_weight_sum, v_var_count
     FROM priority_ticket.tb_variables WHERE deleted_at IS NULL;
@@ -165,6 +171,8 @@ BEGIN
     IF v_var_count = 0 THEN
         RAISE EXCEPTION 'Nenhuma variável ativa. Execute o create-tables-priority-ticket.sql ou cadastre variáveis antes da carga.';
     END IF;
+    SELECT id INTO v_admin_id FROM priority_ticket.tb_user WHERE email = 'patricia.gomes@priorityticket.com';
+
     IF v_weight_sum > 1 THEN
         RAISE EXCEPTION 'A soma dos pesos das variáveis ativas (%) ultrapassa 1.00. Ajuste os pesos antes da carga.', v_weight_sum;
     END IF;
@@ -250,8 +258,13 @@ BEGIN
                 v_log_end := NULL;
             END IF;
 
-            INSERT INTO priority_ticket.tb_logs (ticket_id, status_id, created_at, ended_at)
-            VALUES (v_ticket_id, v_path[v_step], v_log_start, v_log_end);
+            -- Passos 1 e 2 (abertura e priorização automática) são do sistema: user_id NULL
+            INSERT INTO priority_ticket.tb_logs (ticket_id, status_id, user_id, created_at, ended_at)
+            VALUES (v_ticket_id, v_path[v_step],
+                    CASE WHEN v_step <= 2 THEN NULL
+                         WHEN v_path[v_step] = 6 THEN COALESCE(v_assignee_id, v_admin_id)
+                         ELSE v_assignee_id END,
+                    v_log_start, v_log_end);
         END LOOP;
 
         -- Comentários (validando a regra: criador ou analista/admin)
@@ -265,7 +278,19 @@ BEGIN
         v_inserted := v_inserted + 1;
     END LOOP;
 
-    RAISE NOTICE 'Carga concluída: % chamado(s) inserido(s). Soma dos pesos ativos: %.', v_inserted, v_weight_sum;
+    -- Backfill: chamados de exemplo criados antes da coluna tb_logs.user_id
+    UPDATE priority_ticket.tb_logs l
+    SET user_id = CASE WHEN l.status_id = 6 THEN COALESCE(tk.user_updated_id, v_admin_id)
+                       ELSE tk.user_updated_id END
+    FROM priority_ticket.tb_ticket tk
+    WHERE l.ticket_id = tk.id
+      AND l.user_id IS NULL
+      AND l.status_id IN (2, 3, 4, 5, 6)
+      AND tk.id IN (SELECT md5('priorityticket-seed-ticket-' || code)::uuid FROM seed_ticket);
+    GET DIAGNOSTICS v_backfilled = ROW_COUNT;
+
+    RAISE NOTICE 'Carga concluída: % chamado(s) inserido(s), % registro(s) de histórico atualizado(s). Soma dos pesos ativos: %.',
+        v_inserted, v_backfilled, v_weight_sum;
 END $$;
 
 COMMIT;

@@ -106,7 +106,7 @@ public class TicketRepository : ITicketRepository
         };
     }
 
-    public async Task UpdateAsync(UpdateTicketRequest ticket)
+    public async Task UpdateAsync(UpdateTicketRequest ticket, Guid? userUpdatedId)
     {
         ArgumentNullException.ThrowIfNull(ticket);
 
@@ -116,7 +116,7 @@ public class TicketRepository : ITicketRepository
             ticket.Name,
             ticket.Description,
             Status = (int)ticket.Status,
-            UserUpdatedId = ticket.UserId
+            UserUpdatedId = userUpdatedId
         });
     }
 

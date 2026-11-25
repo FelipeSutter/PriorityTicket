@@ -47,3 +47,7 @@ Content-Type: application/json
     { "variableId": "00000000-0000-0000-0000-000000000000", "value": 4 }
   ]
 }
+
+### Histórico de status do chamado (troque pelo id de um chamado)
+GET {{host}}/Ticket/00000000-0000-0000-0000-000000000000/history
+Authorization: Bearer {{token}}

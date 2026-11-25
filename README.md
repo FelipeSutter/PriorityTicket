@@ -56,11 +56,11 @@ O PriorityTicket propõe uma priorização baseada em **critérios ponderados** 
 | Área             | Funcionalidades                                                                                                                                                                                                                                                      |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Autenticação** | Login com JWT (expiração configurável), cadastro público de Usuário ou Analista, troca de senha com política de senha forte.                                                                                                                                         |
-| **Chamados**     | Abertura com nota por variável; priorização assíncrona em fila; ranking com filtros por status, nível e busca textual; detalhe com o cálculo de cada variável; mudança de status (o analista assume o chamado); repriorização com os pesos atuais; exclusão (Admin). |
+| **Chamados**     | Abertura com nota por variável; priorização assíncrona em fila; ranking com filtros por status, nível e busca textual; detalhe com o cálculo de cada variável; mudança de status (o analista assume o chamado; voltar para Aberto o devolve à fila; Fechado e Cancelado são definitivos); repriorização com os pesos atuais; exclusão (Admin). |
 | **Variáveis**    | CRUD de critérios de priorização (Admin), com validação de que a soma dos pesos ativos não passa de 1.00; exclusão lógica (o critério continua nos chamados antigos).                                                                                                |
 | **Comentários**  | Comentários no chamado por quem pode vê-lo; edição e exclusão apenas pelo autor.                                                                                                                                                                                     |
 | **Usuários**     | Perfil (nome e e-mail), listagem e exclusão (Admin), alteração de função apenas pelo Admin.                                                                                                                                                                          |
-| **Histórico**    | Log de cada mudança de status, com data de início e de fim de cada status.                                                                                                                                                                                           |
+| **Histórico**    | Log de cada mudança de status com quem a fez (ou “Sistema”) e a data de início e de fim de cada status, exibido como linha do tempo no detalhe do chamado.                                                                                                            |
 | **Operação**     | Criação do banco e carga de exemplo automáticas na inicialização, health check, Swagger, Docker e Blueprint do Render.                                                                                                                                               |
 
 ## 3. Modelo de priorização
@@ -170,15 +170,23 @@ stateDiagram-v2
     [*] --> PendentePriorizacao: POST /Ticket
     PendentePriorizacao --> Aberto: HostedService calcula o score
     Aberto --> EmProgresso: Analista/Admin (assume)
+    EmProgresso --> Aberto: devolve à fila (sem responsável)
     Aberto --> Repriorizado: POST /reprioritize
     EmProgresso --> Repriorizado: POST /reprioritize
     Repriorizado --> EmProgresso: PUT /Ticket/{id}
     EmProgresso --> Resolvido
+    Resolvido --> EmProgresso: reabre
     EmProgresso --> Fechado
     Aberto --> Cancelado
     EmProgresso --> Cancelado
     Resolvido --> Fechado
+    Fechado --> [*]
+    Cancelado --> [*]
 ```
+
+- Quem altera o status passa a ser o **analista responsável**. Voltar para **Aberto** remove o responsável, e outro analista pode assumir o chamado.
+- **Fechado** e **Cancelado** são definitivos: depois deles o chamado não aceita mais alterações (`409`).
+- Cada mudança fica em `tb_logs` com quem a fez (`user_id`; nulo = sistema) e pode ser consultada em `GET /api/Ticket/{id}/history`.
 
 | Status               | Valor | Definido por                               |
 | -------------------- | ----- | ------------------------------------------ |
@@ -238,7 +246,7 @@ O diagrama mostra as 7 tabelas do schema `priority_ticket`, com as colunas reais
 | `tb_ticket_variables` | Nota (1 a 5) dada a cada variável no chamado e o peso aplicado no cálculo |
 | `tb_variables` | Critérios de priorização e seus pesos; `deleted_at` marca a exclusão lógica |
 | `tb_comments` | Comentários dos chamados |
-| `tb_logs` | Histórico de status do chamado (`ended_at` = quando saiu daquele status) |
+| `tb_logs` | Histórico de status do chamado (`ended_at` = quando saiu daquele status; `user_id` = quem fez a mudança, nulo quando foi o sistema) |
 | `tb_status` | Domínio dos status (ids 0 a 6, iguais ao `StatusEnum`) |
 
 > A imagem é gerada pelo script `docs/tools/gerar-der-readme.py` do projeto do TCC.
@@ -247,7 +255,7 @@ O diagrama mostra as 7 tabelas do schema `priority_ticket`, com as colunas reais
 
 | Exclusão | Efeito                                                                                                                                     |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Usuário  | Remove os chamados que **criou** e os comentários dele; os chamados que **assumiu** ficam sem analista responsável (`ON DELETE SET NULL`). |
+| Usuário  | Remove os chamados que **criou** e os comentários dele; os chamados que **assumiu** ficam sem analista responsável e o histórico que ele movimentou fica sem autor (`ON DELETE SET NULL`). |
 | Variável | **Exclusão lógica** (`deleted_at`): some da criação de novos chamados, libera o peso e continua nos chamados antigos.                      |
 | Chamado  | Remove as variáveis, os comentários e os logs dele.                                                                                        |
 
@@ -258,6 +266,7 @@ O diagrama mostra as 7 tabelas do schema `priority_ticket`, com as colunas reais
 | `infra/SQL/create-tables-priority-ticket.sql`  | Banco novo: cria schema, tabelas, índices e a carga mínima (status 0–6, 4 variáveis do modelo e o administrador inicial). Idempotente.                                                   |
 | `infra/SQL/seed/seed-chamados-exemplo.sql`     | Carga de exemplo: 13 usuários e 33 chamados cobrindo todas as combinações de status × nível, com comentários e histórico. Idempotente; aborta se a soma dos pesos ativos passar de 1.00. |
 | `infra/SQL/migrations/001-ajustes-revisao.sql` | Bancos criados com a versão antiga do script.                                                                                                                                            |
+| `infra/SQL/migrations/002-logs-usuario.sql`    | Acrescenta `tb_logs.user_id` (quem fez a mudança). O script principal também aplica, por ser idempotente; rodar a carga de exemplo de novo preenche o autor do histórico já gravado.        |
 
 Os dois primeiros também podem ser executados **pela própria API** na inicialização (`Database__InitializeOnStartup` / `Database__SeedOnStartup`).
 
@@ -284,13 +293,14 @@ Todas as regras abaixo são validadas **na API** (nos services), não apenas no 
 | Ver/comentar chamado                      | só os próprios |     todos      |        todos         |
 | Alterar status / assumir chamado          |       —        |      ✔ ¹       |         ✔ ¹          |
 | Repriorizar chamado                       |       —        |      ✔ ²       |         ✔ ²          |
+| Ver histórico de status                   | só os próprios |     todos      |        todos         |
 | Editar/excluir comentário                 | só os próprios | só os próprios |    só os próprios    |
 | Editar nome/e-mail                        |   o próprio    |   o próprio    |   qualquer usuário   |
 | Alterar função de um usuário              |       —        |       —        | ✔ (exceto a própria) |
 | CRUD de variáveis                         |       —        |       —        |          ✔           |
 | Listar/excluir usuários, excluir chamados |       —        |       —        |          ✔           |
 
-¹ Não pode ser o criador do chamado; o chamado não pode estar atribuído a outro analista nem aguardando priorização.
+¹ Não pode ser o criador do chamado; o chamado não pode estar atribuído a outro analista, aguardando priorização, Fechado nem Cancelado.
 ² O chamado não pode estar aguardando priorização nem finalizado (Resolvido, Fechado ou Cancelado).
 
 ## 9. Endpoints
@@ -316,6 +326,7 @@ Base: `/api`. Todas as rotas, exceto login e cadastro, exigem o cabeçalho `Auth
 | `GET`    | `/Ticket/{id}`               | criador ou Analista/Admin | Detalhe com variáveis                      |
 | `PUT`    | `/Ticket/{id}`               | Analista/Admin            | Altera status e assume o chamado           |
 | `POST`   | `/Ticket/{id}/reprioritize`  | Analista/Admin            | Recalcula a prioridade com os pesos atuais |
+| `GET`    | `/Ticket/{id}/history`       | Criador ou Analista/Admin | Histórico de status com quem fez cada mudança |
 | `DELETE` | `/Ticket/{id}`               | Admin                     | Exclui um chamado                          |
 | `GET`    | `/Variable/list`             | autenticado               | Lista as variáveis ativas                  |
 | `GET`    | `/Variable/{id}`             | autenticado               | Busca uma variável                         |
@@ -349,7 +360,7 @@ Toda resposta de erro tem o formato `{ "message": "..." }`. Erros de validação
 | `401`  | Token ausente/expirado ou e-mail/senha inválidos                                              |
 | `403`  | Sem permissão (perfil, criador assumindo o próprio chamado, comentário de outra pessoa)       |
 | `404`  | Registro não encontrado                                                                       |
-| `409`  | Conflito de regra (e-mail em uso, soma de pesos > 1.00, chamado em priorização ou finalizado) |
+| `409`  | Conflito de regra (e-mail em uso, soma de pesos > 1.00, chamado em priorização, fechado/cancelado ou finalizado na repriorização) |
 | `500`  | Erro inesperado (mensagem genérica; detalhes apenas no log)                                   |
 
 ### Autenticação
@@ -491,7 +502,7 @@ Exemplo: `GET /api/Ticket?page=1&pageSize=10&status=2&search=servidor`. Resposta
 
 #### `PUT /api/Ticket/{id}`
 
-Quem altera passa a ser o analista responsável. `status` permitido: `1` Aberto, `2` Em progresso, `3` Resolvido, `4` Fechado, `5` Cancelado.
+Quem altera passa a ser o analista responsável; com `1` (Aberto) o chamado volta à fila **sem** responsável. `status` permitido: `1` Aberto, `2` Em progresso, `3` Resolvido, `4` Fechado, `5` Cancelado. Chamados Fechados ou Cancelados respondem `409`.
 
 ```json
 {
@@ -504,6 +515,18 @@ Quem altera passa a ser o analista responsável. `status` permitido: `1` Aberto,
 #### `POST /api/Ticket/{id}/reprioritize`
 
 Sem corpo. Recalcula o score com os pesos atuais, atualiza os pesos aplicados e muda o status para `6` (Repriorizado).
+
+#### `GET /api/Ticket/{id}/history`
+
+Lista as mudanças de status em ordem cronológica. `userId`/`userName` nulos = mudança feita pelo sistema (abertura e priorização); `endedAt` nulo = status atual.
+
+```json
+[
+  { "id": "…", "ticketId": "…", "status": 0, "userId": null, "userName": null, "createdAt": "2026-11-20T09:12:00", "endedAt": "2026-11-20T09:12:01" },
+  { "id": "…", "ticketId": "…", "status": 1, "userId": null, "userName": null, "createdAt": "2026-11-20T09:12:01", "endedAt": "2026-11-20T10:30:00" },
+  { "id": "…", "ticketId": "…", "status": 2, "userId": "…", "userName": "Bruno Lima", "createdAt": "2026-11-20T10:30:00", "endedAt": null }
+]
+```
 
 ### Variáveis
 

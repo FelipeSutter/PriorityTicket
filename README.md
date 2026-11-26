@@ -61,6 +61,7 @@ O PriorityTicket propõe uma priorização baseada em **critérios ponderados** 
 | **Variáveis**    | CRUD de critérios de priorização (Admin), com validação de que a soma dos pesos ativos não passa de 1.00; exclusão lógica (o critério continua nos chamados antigos).                                                                                                |
 | **Comentários**  | Comentários no chamado por quem pode vê-lo; edição e exclusão apenas pelo autor.                                                                                                                                                                                     |
 | **Usuários**     | Perfil (nome e e-mail), listagem e exclusão (Admin), alteração de função apenas pelo Admin.                                                                                                                                                                          |
+| **Dashboards**   | Volume por status e nível, tempo médio em cada status, tempo médio até o 1º atendimento e até a resolução por nível, e comparação do modelo ponderado com a matriz Impacto × Urgência (Analista/Admin), com filtro de período.                                         |
 | **Histórico**    | Log de cada mudança de status com quem a fez (ou “Sistema”) e a data de início e de fim de cada status, exibido como linha do tempo no detalhe do chamado.                                                                                                            |
 | **Cache**        | Cache dos chamados (ranking, detalhe e histórico) no **Redis**, com invalidação a cada alteração; sem Redis configurado, usa a memória da API. Se o Redis cair, a API continua respondendo direto do banco.                                                              |
 | **Operação**     | Criação do banco e carga de exemplo automáticas na inicialização, health check, Swagger, Docker e Blueprint do Render.                                                                                                                                               |
@@ -316,6 +317,7 @@ Todas as regras abaixo são validadas **na API** (nos services), não apenas no 
 | Alterar status / assumir chamado          |       —        |      ✔ ¹       |         ✔ ¹          |
 | Repriorizar chamado                       |       —        |      ✔ ²       |         ✔ ²          |
 | Ver histórico de status                   | só os próprios |     todos      |        todos         |
+| Dashboards                                |       —        |       ✔        |          ✔           |
 | Editar/excluir comentário                 | só os próprios | só os próprios |    só os próprios    |
 | Editar nome/e-mail                        |   o próprio    |   o próprio    |   qualquer usuário   |
 | Alterar função de um usuário              |       —        |       —        | ✔ (exceto a própria) |
@@ -349,6 +351,8 @@ Base: `/api`. Todas as rotas, exceto login e cadastro, exigem o cabeçalho `Auth
 | `PUT`    | `/Ticket/{id}`               | Analista/Admin            | Altera status e assume o chamado           |
 | `POST`   | `/Ticket/{id}/reprioritize`  | Analista/Admin            | Recalcula a prioridade com os pesos atuais |
 | `GET`    | `/Ticket/{id}/history`       | Criador ou Analista/Admin | Histórico de status com quem fez cada mudança |
+| `GET`    | `/Dashboard/overview?days`   | Analista/Admin            | Dashboards gerais (volume e tempos)           |
+| `GET`    | `/Dashboard/model-comparison?days` | Analista/Admin      | Modelo ponderado × matriz Impacto × Urgência  |
 | `DELETE` | `/Ticket/{id}`               | Admin                     | Exclui um chamado                          |
 | `GET`    | `/Variable/list`             | autenticado               | Lista as variáveis ativas                  |
 | `GET`    | `/Variable/{id}`             | autenticado               | Busca uma variável                         |
@@ -550,6 +554,45 @@ Lista as mudanças de status em ordem cronológica. `userId`/`userName` nulos = 
 ]
 ```
 
+### Dashboards
+
+Somente Analista/Admin. `days` (1 a 3650) filtra os chamados **abertos** nos últimos N dias; sem ele, todo o período. Tempos em segundos. Nada novo é gravado: tudo é calculado em SQL sobre `tb_ticket`, `tb_logs` e `tb_ticket_variables`, com cache.
+
+#### `GET /api/Dashboard/overview?days=30`
+
+- **Ativos** = Pendente, Aberto, Em progresso e Repriorizado; **resolvidos** = Resolvido ou Fechado.
+- **Tempo em cada status** = média de `ended_at − created_at` dos registros do histórico já encerrados.
+- **1º atendimento** = da abertura até a primeira entrada em Em progresso; **resolução** = até a última entrada em Resolvido (ou em Fechado), só para chamados resolvidos ou fechados. É o “SLA observado” por nível, sem metas.
+
+```json
+{
+  "days": 30,
+  "totalTickets": 32, "activeTickets": 21, "resolvedTickets": 7, "averageResolutionSeconds": 100037,
+  "byStatus": [ { "status": 1, "total": 10 }, { "status": 2, "total": 7 } ],
+  "byPriorityLevel": [ { "priorityLevel": 3, "total": 9 }, { "priorityLevel": 2, "total": 8 } ],
+  "timeInStatus": [ { "status": 1, "averageSeconds": 98280, "samples": 23 } ],
+  "timeByPriorityLevel": [
+    { "priorityLevel": 3, "tickets": 9, "averageFirstResponseSeconds": 53460, "averageResolutionSeconds": 133200, "resolved": 2 }
+  ]
+}
+```
+
+#### `GET /api/Dashboard/model-comparison?days=30`
+
+Compara o nível do modelo ponderado com o da matriz tradicional, que usa só **Impacto + Urgência**: ≥ 9 Crítica, ≥ 7 Alta, ≥ 5 Média, senão Baixa. As duas variáveis são encontradas pelo nome (sem diferenciar maiúsculas e acentos); sem elas, `available` vem `false`. `matrix[ponderado][matriz]` usa os níveis 0 (Baixa) a 3 (Crítica). O motivo de cada divergência cita as variáveis fora da matriz com nota ≥ 4 (ponderado acima) ou ≤ 2 (ponderado abaixo).
+
+```json
+{
+  "days": 30, "available": true, "impactVariableName": "Impacto", "urgencyVariableName": "Urgência",
+  "comparedTickets": 32, "agreementCount": 28, "agreementPercent": 87.5, "weightedHigher": 3, "weightedLower": 1,
+  "matrix": [[7,0,0,0],[3,5,0,0],[0,0,7,1],[0,0,0,9]],
+  "divergences": [
+    { "ticketId": "…", "ticketName": "Sistema de ponto eletrônico travando", "weightedLevel": 2, "weightedScore": 3.70,
+      "matrixLevel": 3, "impact": 5, "urgency": 4, "reason": "Solução alternativa 1 reduziu o score." }
+  ]
+}
+```
+
 ### Variáveis
 
 #### `POST /api/Variable` e `PUT /api/Variable/{id}`
@@ -699,8 +742,7 @@ O PostgreSQL gratuito do Render **expira 30 dias após a criação**; para renov
 
 ## 14. Evoluções futuras
 
-- SLA por nível de prioridade, usando o histórico de status (`tb_logs`).
-- Dashboard de indicadores (tempo médio de atendimento, volume por status e nível).
+- Metas de SLA por nível com alerta de violação (os dashboards já mostram o tempo médio observado).
 - Comparação do modelo ponderado com a matriz Impacto × Urgência.
 - Message broker externo com DLQ, notificações por e-mail e integração com Microsoft Teams.
 - Alteração manual de prioridade pelo analista.

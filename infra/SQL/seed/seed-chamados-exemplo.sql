@@ -21,7 +21,8 @@
 --   analista responsável; Repriorizado, com o analista ou, sem analista, com a admin
 --   Patrícia. Chamados de exemplo já existentes têm esse histórico preenchido (backfill).
 --
--- Senha de todos os usuários de exemplo: Teste@123
+-- Senha dos usuários de exemplo: Teste@123, exceto a administradora Patrícia (senha definida pelo autor,
+-- fora do repositório) e as duas contas de demonstração, usuario.teste e analista.teste (Demo@2026).
 -- =====================================================================
 
 SET client_encoding = 'UTF8';
@@ -31,7 +32,11 @@ SET search_path TO priority_ticket;
 -- 1. Usuários de exemplo
 -- ---------------------------------------------------------------------
 INSERT INTO priority_ticket.tb_user (name, email, password_hash, role, created_at)
-SELECT u.name, u.email, 'UFRTZWVkVXN1YXJpb3MhIXJw0vEAOS/ARoQ907qQZKBvTYUdcqQhiN6HVE3KR5fs', u.role,
+SELECT u.name, u.email,
+       CASE WHEN u.email = 'patricia.gomes@priorityticket.com'
+            THEN 'kglzJknJBCQelWyzh9LlPJw1b+7/azj27mug8EdgKG+O4uEf6/yFVO4k1XErhMBd'  -- administradora: senha própria
+            ELSE 'UFRTZWVkVXN1YXJpb3MhIXJw0vEAOS/ARoQ907qQZKBvTYUdcqQhiN6HVE3KR5fs' END,
+       u.role,
        NOW() - (u.days_ago || ' days')::interval
 FROM (VALUES
     ('Patrícia Gomes',    'patricia.gomes@priorityticket.com',    2, 90),
@@ -48,6 +53,22 @@ FROM (VALUES
     ('Larissa Teixeira',  'larissa.teixeira@priorityticket.com',  0, 52),
     ('Marcos Vieira',     'marcos.vieira@priorityticket.com',     0, 50)
 ) AS u(name, email, role, days_ago)
+ON CONFLICT (email) DO NOTHING;
+
+-- Bancos já populados com a senha antiga da administradora recebem a senha nova (só se ainda for a antiga).
+UPDATE priority_ticket.tb_user
+SET password_hash = 'kglzJknJBCQelWyzh9LlPJw1b+7/azj27mug8EdgKG+O4uEf6/yFVO4k1XErhMBd', updated_at = NOW()
+WHERE email = 'patricia.gomes@priorityticket.com'
+  AND password_hash = 'UFRTZWVkVXN1YXJpb3MhIXJw0vEAOS/ARoQ907qQZKBvTYUdcqQhiN6HVE3KR5fs';
+
+-- Contas de demonstração citadas na monografia (Seção de disponibilização do sistema).
+-- Sem administrador. Senha das duas: Demo@2026 (hash PBKDF2-SHA256 no mesmo formato do PasswordService).
+INSERT INTO priority_ticket.tb_user (name, email, password_hash, role, created_at)
+SELECT u.name, u.email, 'XO1LG4zkN2Vwc7FoTd39i9gHWpWggnpOsJaBdVfOAYyL3opzXiYFoO02BzNpoNxx', u.role, NOW()
+FROM (VALUES
+    ('Usuário de Teste',  'usuario.teste@priorityticket.com',  0),
+    ('Analista de Teste', 'analista.teste@priorityticket.com', 1)
+) AS u(name, email, role)
 ON CONFLICT (email) DO NOTHING;
 
 -- ---------------------------------------------------------------------

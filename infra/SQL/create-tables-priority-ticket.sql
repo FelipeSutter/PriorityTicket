@@ -189,8 +189,14 @@ FROM (VALUES
 WHERE NOT EXISTS (SELECT 1 FROM priority_ticket.tb_variables WHERE deleted_at IS NULL);
 
 -- Administrador inicial (o cadastro público não permite criar Admin)
--- E-mail: admin@priorityticket.com | Senha: Admin@123  -> troque após o primeiro acesso.
 INSERT INTO priority_ticket.tb_user (name, email, password_hash, role)
 VALUES ('Administrador', 'admin@priorityticket.com',
-        'UHJpb3JpdHlUaWNrZXQhIa0bKWefR+EWG+GklADzJF79EfebZ82mVoWFfO+mqbgr', 2)
+        'iaif30YvE3T4FAwkvBqOgqCu2R04qNbGZBbBGFgbZk3Q4Fgc9pHj8bgH796L7eb0', 2)
 ON CONFLICT (email) DO NOTHING;
+
+-- Bancos criados com a senha padrão antiga recebem a senha nova. Só troca se o hash ainda for o antigo,
+-- então uma senha alterada depois pela interface é mantida.
+UPDATE priority_ticket.tb_user
+SET password_hash = 'iaif30YvE3T4FAwkvBqOgqCu2R04qNbGZBbBGFgbZk3Q4Fgc9pHj8bgH796L7eb0', updated_at = NOW()
+WHERE email = 'admin@priorityticket.com'
+  AND password_hash = 'UHJpb3JpdHlUaWNrZXQhIa0bKWefR+EWG+GklADzJF79EfebZ82mVoWFfO+mqbgr';

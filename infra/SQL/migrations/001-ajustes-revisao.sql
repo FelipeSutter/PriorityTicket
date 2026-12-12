@@ -71,8 +71,8 @@ SELECT pg_temp.drop_fks('tb_logs', 'status_id');
 ALTER TABLE priority_ticket.tb_logs
     ADD CONSTRAINT fk_logs_status FOREIGN KEY (status_id) REFERENCES priority_ticket.tb_status (id);
 
--- 5b. Administrador inicial (senha: Admin@123 - troque após o primeiro acesso)
+-- 5b. Administrador inicial
 INSERT INTO priority_ticket.tb_user (name, email, password_hash, role)
 VALUES ('Administrador', 'admin@priorityticket.com',
-        'UHJpb3JpdHlUaWNrZXQhIa0bKWefR+EWG+GklADzJF79EfebZ82mVoWFfO+mqbgr', 2)
+        'iaif30YvE3T4FAwkvBqOgqCu2R04qNbGZBbBGFgbZk3Q4Fgc9pHj8bgH796L7eb0', 2)
 ON CONFLICT (email) DO NOTHING;

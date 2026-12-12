@@ -293,16 +293,14 @@ O diagrama mostra as 7 tabelas do schema `priority_ticket`, com as colunas reais
 
 Os dois primeiros também podem ser executados **pela própria API** na inicialização (`Database__InitializeOnStartup` / `Database__SeedOnStartup`).
 
-### Usuários de exemplo
+### Usuários de teste
 
-| Perfil          | E-mail                                                                                      | Senha       |
-| --------------- | ------------------------------------------------------------------------------------------- | ----------- |
-| Admin (inicial) | `admin@priorityticket.com`                                                                  | `Admin@123` |
-| Admin           | `patricia.gomes@priorityticket.com`                                                         | `Teste@123` |
-| Analista        | `bruno.lima@priorityticket.com` (também `eduarda.pires`, `rafael.costa`, `juliana.martins`) | `Teste@123` |
-| Usuário         | `carla.mendes@priorityticket.com` (também `diego.ferreira`, `fernanda.rocha` e outros)      | `Teste@123` |
+Contas de demonstração criadas pela carga de exemplo, para testar o sistema sem perfil de administrador:
 
-> Troque a senha do administrador após o primeiro acesso em ambientes públicos.
+| Perfil   | E-mail                              | Senha       |
+| -------- | ----------------------------------- | ----------- |
+| Analista | `analista.teste@priorityticket.com` | `Demo@2026` |
+| Usuário  | `usuario.teste@priorityticket.com`  | `Demo@2026` |
 
 ## 8. Perfis e permissões
 
@@ -394,7 +392,7 @@ Toda resposta de erro tem o formato `{ "message": "..." }`. Erros de validação
 #### `POST /api/Authorization/login`
 
 ```json
-{ "email": "bruno.lima@priorityticket.com", "password": "Teste@123" }
+{ "email": "analista.teste@priorityticket.com", "password": "Demo@2026" }
 ```
 
 Resposta `200`:
@@ -402,8 +400,8 @@ Resposta `200`:
 ```json
 {
   "userId": "74adb308-deba-4b5b-96bc-97651f8c15cf",
-  "name": "Bruno Lima",
-  "email": "bruno.lima@priorityticket.com",
+  "name": "Analista de Teste",
+  "email": "analista.teste@priorityticket.com",
   "token": "eyJhbGciOiJIUzI1NiIs...",
   "role": "Analyst",
   "expiresAt": "2026-11-25T02:43:56.5061607Z"
@@ -421,7 +419,7 @@ Resposta `200`:
   "name": "Felipe Sutter",
   "email": "felipe.sutter@teste.com",
   "role": 1,
-  "password": "Teste@123"
+  "password": "Exemplo@2026"
 }
 ```
 
@@ -450,7 +448,7 @@ Resposta `201`:
 
 ```json
 {
-  "currentPassword": "Teste@123",
+  "currentPassword": "SenhaAtual@1",
   "newPassword": "Nova@1234",
   "confirmPassword": "Nova@1234"
 }
